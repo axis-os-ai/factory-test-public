@@ -1,0 +1,70 @@
+version: "1"
+
+gates:
+  refinery:   { human_approval: never }
+  foundry:    { human_approval: never }
+  planner:    { human_approval: never }
+  deployer:   { human_approval: never }
+
+models:
+  default: anthropic/claude-sonnet-4-6
+  roles:                              # optional per-role overrides
+    reviewer: openai/gpt-4o           # use GPT-4o for adversarial review
+    reporter: google/gemini-2.5-pro   # use Gemini for PR body generation
+  stages:                             # optional per-stage overrides
+    refinery: anthropic/claude-opus-4-6  # use Opus for requirements analysis
+    foundry: anthropic/claude-opus-4-6   # use Opus for architecture design
+    triager: anthropic/claude-opus-4-6   # use Opus for bug triage
+  stage_roles:                         # per-stage role overrides (highest priority)
+    refinery:
+      reviewer: openai/gpt-4o           # adversarial review within refinery uses GPT
+    foundry:
+      reviewer: openai/gpt-4o           # adversarial review within foundry uses GPT
+    triager:
+      reviewer: openai/gpt-4o           # adversarial review within triager uses GPT
+    planner:
+      reviewer: openai/gpt-4o           # adversarial review within planner uses GPT
+    validator:
+      reviewer: openai/gpt-4o           # adversarial review within validator uses GPT
+  providers:
+    - name: anthropic
+      api_key_env: ANTHROPIC_API_KEY
+    # To add other providers, uncomment and set the env var:
+    - name: openai
+      api_key_env: OPENAI_API_KEY
+    - name: google
+      api_key_env: GEMINI_API_KEY
+
+quality:
+  coverage_minimum: 85
+  max_work_order_scope: 4
+  max_retries: 5
+  max_fix_retries: 5
+  fixer_enabled: true
+  critic_enabled: true
+
+context:
+  max_tokens_per_work_order: 100000
+  warn_at: 80000
+
+pipeline:
+  worker_count: 4
+
+postgres:
+  enabled: true
+  # DSN is intentionally empty — set POSTGRES_DSN env var instead
+  # (docker-compose.yml, .env file, or k8s Secret). This keeps
+  # credentials out of the checked-in config and lets the container
+  # talk to its compose-internal `postgres` host without yaml drift.
+  dsn: ""
+  migrate_on_start: true
+
+logging:
+  level: info
+
+memory:
+  enabled: true
+  # embedding_model defaults to openai/text-embedding-3-small (1536 dims)
+  consolidation:
+    enabled: true
+    schedule: "0 3 * * *"

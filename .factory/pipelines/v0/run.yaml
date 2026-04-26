@@ -1,0 +1,29 @@
+pipeline: v0
+status: active
+branch: main
+input: "Implement Factory v0.0 — AI-powered developer tool for building software via a six-stage pipeline"
+created_at: 2026-03-30T00:00:00Z
+updated_at: 2026-04-01T00:00:00Z
+stages:
+  - name: refinery
+    status: completed
+    started_at: 2026-03-30T00:00:00Z
+    completed_at: 2026-03-30T00:00:00Z
+    gate_approved: true
+  - name: foundry
+    status: completed
+    started_at: 2026-03-30T00:00:00Z
+    completed_at: 2026-03-31T00:00:00Z
+    gate_approved: true
+  - name: planner
+    status: completed
+    started_at: 2026-03-31T00:00:00Z
+    completed_at: 2026-03-31T00:00:00Z
+    gate_approved: true
+  - name: assembler
+    status: active
+    started_at: 2026-04-01T00:00:00Z
+  - name: validator
+    status: pending
+  - name: deployer
+    status: pending
