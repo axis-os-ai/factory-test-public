@@ -1,3 +1,4 @@
+import { evaluateExpression, formatResult } from '../engine/index';
 import type { Token, AngleMode } from '../engine/types';
 import type { CalculatorState, CalculatorAction } from './types';
 
@@ -613,8 +614,109 @@ export function calculatorReducer(
       };
     }
 
-    // ── All other actions (stubs for later WOs) ─────────────────────────────
-    default:
-      return state;
+    // ── EVALUATE ─────────────────────────────────────────────────────────────
+    case 'EVALUATE': {
+      // Empty expression → error.
+      if (state.tokens.length === 0) {
+        return {
+          ...state,
+          mode: 'error',
+          errorCode: 'EMPTY_EXPRESSION',
+          displayResult: 'Error',
+        };
+      }
+
+      const result = evaluateExpression(state.tokens, state.angleMode);
+
+      if (!result.ok) {
+        return {
+          ...state,
+          mode: 'error',
+          errorCode: result.error.code,
+          displayResult: 'Error',
+        };
+      }
+
+      const formatted = formatResult(result.value);
+      return {
+        ...state,
+        mode: 'result',
+        errorCode: null,
+        displayResult: formatted,
+      };
+    }
+
+    // ── TOGGLE_ANGLE_MODE ─────────────────────────────────────────────────────
+    case 'TOGGLE_ANGLE_MODE': {
+      const newAngleMode: AngleMode = state.angleMode === 'DEG' ? 'RAD' : 'DEG';
+      return {
+        ...state,
+        angleMode: newAngleMode,
+      };
+    }
+
+    // ── MEMORY_ADD ────────────────────────────────────────────────────────────
+    case 'MEMORY_ADD': {
+      // Add the current numeric display value to memory.
+      // In result mode, displayResult holds the formatted result.
+      // In input mode, displayResult is '0' unless a prior evaluation occurred.
+      // We use parseFloat which handles both integer and scientific notation strings.
+      const currentValue = parseFloat(state.displayResult);
+      const newMemory = state.memory + (isNaN(currentValue) ? 0 : currentValue);
+      return {
+        ...state,
+        memory: newMemory,
+      };
+    }
+
+    // ── MEMORY_SUBTRACT ───────────────────────────────────────────────────────
+    case 'MEMORY_SUBTRACT': {
+      const currentValue = parseFloat(state.displayResult);
+      const newMemory = state.memory - (isNaN(currentValue) ? 0 : currentValue);
+      return {
+        ...state,
+        memory: newMemory,
+      };
+    }
+
+    // ── MEMORY_RECALL ─────────────────────────────────────────────────────────
+    case 'MEMORY_RECALL': {
+      // Insert the memory value as a number token into the current expression.
+      // Uses formatResult to produce a clean string representation.
+      const memStr = formatResult(state.memory);
+      const memToken: Token = { type: 'number', value: memStr };
+
+      // After a result, start a new expression with the memory value.
+      if (state.mode === 'result') {
+        const newTokens: Token[] = [memToken];
+        return {
+          ...state,
+          tokens: newTokens,
+          displayExpression: tokensToDisplay(newTokens),
+          displayResult: '0',
+          mode: 'input',
+          errorCode: null,
+        };
+      }
+
+      // Insert implicit × if needed (e.g. after a number or close-paren).
+      const base = withImplicitMultiply(state.tokens);
+      const newTokens: Token[] = [...base, memToken];
+      return {
+        ...state,
+        tokens: newTokens,
+        displayExpression: tokensToDisplay(newTokens),
+        mode: 'input',
+        errorCode: null,
+      };
+    }
+
+    // ── MEMORY_CLEAR ──────────────────────────────────────────────────────────
+    case 'MEMORY_CLEAR': {
+      return {
+        ...state,
+        memory: 0,
+      };
+    }
   }
 }

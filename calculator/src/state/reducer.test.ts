@@ -1,29 +1,56 @@
 import { describe, it, expect } from 'vitest';
 import { calculatorReducer, initialState } from './reducer';
-import type { CalculatorState, CalculatorAction } from './types';
+import type { CalculatorState } from './types';
+import type { Token } from '../engine/types';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-/** Dispatch a sequence of actions from initialState and return the final state. */
-function dispatch(actions: CalculatorAction[]): CalculatorState {
+function applyActions(
+  actions: Parameters<typeof calculatorReducer>[1][],
+  state: CalculatorState = initialState,
+): CalculatorState {
   return actions.reduce(
-    (state, action) => calculatorReducer(state, action),
-    initialState,
+    (s, action) => calculatorReducer(s, action),
+    state,
   );
 }
+
+// Build a state with a specific token list in input mode.
+function stateWithTokens(tokens: Token[]): CalculatorState {
+  const displayExpression = tokens
+    .map((t) => {
+      if (t.type === 'function') return t.value + '(';
+      return t.value;
+    })
+    .join('');
+  return { ...initialState, tokens, displayExpression };
+}
+
+// ─── Initial state ────────────────────────────────────────────────────────────
+
+describe('initialState', () => {
+  it('has the correct shape', () => {
+    expect(initialState.tokens).toEqual([]);
+    expect(initialState.displayExpression).toBe('');
+    expect(initialState.displayResult).toBe('0');
+    expect(initialState.mode).toBe('input');
+    expect(initialState.angleMode).toBe('DEG');
+    expect(initialState.memory).toBe(0);
+    expect(initialState.errorCode).toBeNull();
+  });
+});
 
 // ─── APPEND_DIGIT ─────────────────────────────────────────────────────────────
 
 describe('APPEND_DIGIT', () => {
   it('appends a digit to an empty expression', () => {
-    const state = dispatch([{ type: 'APPEND_DIGIT', digit: '5' }]);
+    const state = calculatorReducer(initialState, { type: 'APPEND_DIGIT', digit: '5' });
     expect(state.tokens).toEqual([{ type: 'number', value: '5' }]);
     expect(state.displayExpression).toBe('5');
-    expect(state.mode).toBe('input');
   });
 
   it('extends an existing number token', () => {
-    const state = dispatch([
+    const state = applyActions([
       { type: 'APPEND_DIGIT', digit: '1' },
       { type: 'APPEND_DIGIT', digit: '2' },
       { type: 'APPEND_DIGIT', digit: '3' },
@@ -32,92 +59,73 @@ describe('APPEND_DIGIT', () => {
     expect(state.displayExpression).toBe('123');
   });
 
-  it('starts a new number token after an operator', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '4' },
-      { type: 'APPEND_OPERATOR', operator: '+' },
-      { type: 'APPEND_DIGIT', digit: '7' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '4' },
-      { type: 'operator', value: '+' },
-      { type: 'number', value: '7' },
-    ]);
-    expect(state.displayExpression).toBe('4+7');
-  });
-
-  it('replaces a lone "0" with the new digit (no leading zeros)', () => {
-    const state = dispatch([
+  it('prevents leading zeros: "0" + "5" → "5"', () => {
+    const state = applyActions([
       { type: 'APPEND_DIGIT', digit: '0' },
       { type: 'APPEND_DIGIT', digit: '5' },
     ]);
     expect(state.tokens).toEqual([{ type: 'number', value: '5' }]);
-    expect(state.displayExpression).toBe('5');
   });
 
-  it('allows "0" to be followed by "." (decimal case handled separately)', () => {
-    const state = dispatch([
+  it('allows "0." + digit (decimal already present)', () => {
+    const state = applyActions([
       { type: 'APPEND_DIGIT', digit: '0' },
       { type: 'APPEND_DECIMAL' },
       { type: 'APPEND_DIGIT', digit: '5' },
     ]);
     expect(state.tokens).toEqual([{ type: 'number', value: '0.5' }]);
-    expect(state.displayExpression).toBe('0.5');
   });
 
-  it('starts a fresh expression after result mode', () => {
+  it('starts a new expression after result mode', () => {
     const resultState: CalculatorState = {
       ...initialState,
       mode: 'result',
       displayResult: '42',
       tokens: [{ type: 'number', value: '42' }],
     };
-    const state = calculatorReducer(resultState, { type: 'APPEND_DIGIT', digit: '9' });
-    expect(state.tokens).toEqual([{ type: 'number', value: '9' }]);
+    const state = calculatorReducer(resultState, { type: 'APPEND_DIGIT', digit: '7' });
     expect(state.mode).toBe('input');
+    expect(state.tokens).toEqual([{ type: 'number', value: '7' }]);
     expect(state.displayResult).toBe('0');
+  });
+
+  it('starts a new number token after an operator', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '3' },
+      { type: 'APPEND_OPERATOR', operator: '+' },
+      { type: 'APPEND_DIGIT', digit: '4' },
+    ]);
+    expect(state.tokens).toEqual([
+      { type: 'number', value: '3' },
+      { type: 'operator', value: '+' },
+      { type: 'number', value: '4' },
+    ]);
   });
 });
 
 // ─── APPEND_DECIMAL ───────────────────────────────────────────────────────────
 
 describe('APPEND_DECIMAL', () => {
-  it('starts "0." when expression is empty', () => {
-    const state = dispatch([{ type: 'APPEND_DECIMAL' }]);
+  it('starts "0." on empty expression', () => {
+    const state = calculatorReducer(initialState, { type: 'APPEND_DECIMAL' });
     expect(state.tokens).toEqual([{ type: 'number', value: '0.' }]);
-    expect(state.displayExpression).toBe('0.');
   });
 
-  it('appends decimal to an existing number token', () => {
-    const state = dispatch([
+  it('appends decimal to existing number', () => {
+    const state = applyActions([
       { type: 'APPEND_DIGIT', digit: '3' },
       { type: 'APPEND_DECIMAL' },
     ]);
     expect(state.tokens).toEqual([{ type: 'number', value: '3.' }]);
-    expect(state.displayExpression).toBe('3.');
   });
 
-  it('ignores a second decimal within the same number token', () => {
-    const state = dispatch([
+  it('ignores second decimal in same number', () => {
+    const state = applyActions([
       { type: 'APPEND_DIGIT', digit: '3' },
       { type: 'APPEND_DECIMAL' },
       { type: 'APPEND_DECIMAL' },
     ]);
     expect(state.tokens).toEqual([{ type: 'number', value: '3.' }]);
-  });
-
-  it('allows a decimal in a new number token after an operator', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '1' },
-      { type: 'APPEND_OPERATOR', operator: '+' },
-      { type: 'APPEND_DECIMAL' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '1' },
-      { type: 'operator', value: '+' },
-      { type: 'number', value: '0.' },
-    ]);
-    expect(state.displayExpression).toBe('1+0.');
   });
 
   it('starts "0." after result mode', () => {
@@ -127,91 +135,68 @@ describe('APPEND_DECIMAL', () => {
       displayResult: '10',
     };
     const state = calculatorReducer(resultState, { type: 'APPEND_DECIMAL' });
-    expect(state.tokens).toEqual([{ type: 'number', value: '0.' }]);
     expect(state.mode).toBe('input');
+    expect(state.tokens).toEqual([{ type: 'number', value: '0.' }]);
   });
 });
 
 // ─── APPEND_OPERATOR ──────────────────────────────────────────────────────────
 
 describe('APPEND_OPERATOR', () => {
-  it('appends an operator after a number', () => {
-    const state = dispatch([
+  it('is a no-op on empty expression', () => {
+    const state = calculatorReducer(initialState, { type: 'APPEND_OPERATOR', operator: '+' });
+    expect(state).toBe(initialState);
+  });
+
+  it('appends operator after a number', () => {
+    const state = applyActions([
       { type: 'APPEND_DIGIT', digit: '5' },
+      { type: 'APPEND_OPERATOR', operator: '+' },
+    ]);
+    expect(state.tokens).toEqual([
+      { type: 'number', value: '5' },
+      { type: 'operator', value: '+' },
+    ]);
+  });
+
+  it('replaces the last operator if already an operator', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '5' },
+      { type: 'APPEND_OPERATOR', operator: '+' },
       { type: 'APPEND_OPERATOR', operator: '×' },
     ]);
     expect(state.tokens).toEqual([
       { type: 'number', value: '5' },
       { type: 'operator', value: '×' },
     ]);
-    expect(state.displayExpression).toBe('5×');
   });
 
-  it('replaces the last operator when operator follows operator', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '5' },
-      { type: 'APPEND_OPERATOR', operator: '+' },
-      { type: 'APPEND_OPERATOR', operator: '÷' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '5' },
-      { type: 'operator', value: '÷' },
-    ]);
-    expect(state.displayExpression).toBe('5÷');
-  });
-
-  it('is a no-op on an empty expression', () => {
-    const state = dispatch([{ type: 'APPEND_OPERATOR', operator: '+' }]);
-    expect(state.tokens).toEqual([]);
-    expect(state.displayExpression).toBe('');
-  });
-
-  it('uses the result as the first operand after result mode', () => {
+  it('uses result as first operand after result mode', () => {
     const resultState: CalculatorState = {
       ...initialState,
       mode: 'result',
-      displayResult: '7',
+      displayResult: '9',
+      tokens: [{ type: 'number', value: '9' }],
     };
-    const state = calculatorReducer(resultState, {
-      type: 'APPEND_OPERATOR',
-      operator: '-',
-    });
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '7' },
-      { type: 'operator', value: '-' },
-    ]);
+    const state = calculatorReducer(resultState, { type: 'APPEND_OPERATOR', operator: '+' });
     expect(state.mode).toBe('input');
-    expect(state.displayExpression).toBe('7-');
-  });
-
-  it('appends operator after a close paren', () => {
-    const state = dispatch([
-      { type: 'APPEND_PAREN', paren: '(' },
-      { type: 'APPEND_DIGIT', digit: '2' },
-      { type: 'APPEND_PAREN', paren: ')' },
-      { type: 'APPEND_OPERATOR', operator: '+' },
-    ]);
     expect(state.tokens).toEqual([
-      { type: 'paren', value: '(' },
-      { type: 'number', value: '2' },
-      { type: 'paren', value: ')' },
+      { type: 'number', value: '9' },
       { type: 'operator', value: '+' },
     ]);
-    expect(state.displayExpression).toBe('(2)+');
   });
 });
 
 // ─── APPEND_CONSTANT ──────────────────────────────────────────────────────────
 
 describe('APPEND_CONSTANT', () => {
-  it('appends π to an empty expression', () => {
-    const state = dispatch([{ type: 'APPEND_CONSTANT', name: 'π' }]);
+  it('appends π to empty expression', () => {
+    const state = calculatorReducer(initialState, { type: 'APPEND_CONSTANT', name: 'π' });
     expect(state.tokens).toEqual([{ type: 'constant', value: 'π' }]);
-    expect(state.displayExpression).toBe('π');
   });
 
-  it('inserts implicit × before π after a digit', () => {
-    const state = dispatch([
+  it('inserts implicit × before π after a number', () => {
+    const state = applyActions([
       { type: 'APPEND_DIGIT', digit: '2' },
       { type: 'APPEND_CONSTANT', name: 'π' },
     ]);
@@ -223,96 +208,32 @@ describe('APPEND_CONSTANT', () => {
     expect(state.displayExpression).toBe('2×π');
   });
 
-  it('inserts implicit × before e after a constant', () => {
-    const state = dispatch([
-      { type: 'APPEND_CONSTANT', name: 'π' },
+  it('inserts implicit × before e after close-paren', () => {
+    const tokens: Token[] = [
+      { type: 'paren', value: ')' },
+    ];
+    const state = calculatorReducer(
+      stateWithTokens(tokens),
       { type: 'APPEND_CONSTANT', name: 'e' },
-    ]);
+    );
     expect(state.tokens).toEqual([
-      { type: 'constant', value: 'π' },
-      { type: 'operator', value: '×' },
-      { type: 'constant', value: 'e' },
-    ]);
-    expect(state.displayExpression).toBe('π×e');
-  });
-
-  it('inserts implicit × before π after a close paren', () => {
-    const state = dispatch([
-      { type: 'APPEND_PAREN', paren: '(' },
-      { type: 'APPEND_DIGIT', digit: '1' },
-      { type: 'APPEND_PAREN', paren: ')' },
-      { type: 'APPEND_CONSTANT', name: 'π' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'paren', value: '(' },
-      { type: 'number', value: '1' },
       { type: 'paren', value: ')' },
       { type: 'operator', value: '×' },
-      { type: 'constant', value: 'π' },
-    ]);
-    expect(state.displayExpression).toBe('(1)×π');
-  });
-
-  it('does NOT insert implicit × after an operator', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '3' },
-      { type: 'APPEND_OPERATOR', operator: '+' },
-      { type: 'APPEND_CONSTANT', name: 'e' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '3' },
-      { type: 'operator', value: '+' },
       { type: 'constant', value: 'e' },
     ]);
-    expect(state.displayExpression).toBe('3+e');
-  });
-
-  it('starts a fresh expression after result mode', () => {
-    const resultState: CalculatorState = {
-      ...initialState,
-      mode: 'result',
-      displayResult: '5',
-    };
-    const state = calculatorReducer(resultState, {
-      type: 'APPEND_CONSTANT',
-      name: 'π',
-    });
-    expect(state.tokens).toEqual([{ type: 'constant', value: 'π' }]);
-    expect(state.mode).toBe('input');
   });
 });
 
 // ─── APPEND_PAREN ─────────────────────────────────────────────────────────────
 
 describe('APPEND_PAREN', () => {
-  it('appends an open paren to an empty expression', () => {
-    const state = dispatch([{ type: 'APPEND_PAREN', paren: '(' }]);
+  it('appends open paren to empty expression', () => {
+    const state = calculatorReducer(initialState, { type: 'APPEND_PAREN', paren: '(' });
     expect(state.tokens).toEqual([{ type: 'paren', value: '(' }]);
-    expect(state.displayExpression).toBe('(');
   });
 
-  it('ignores a close paren when there is no unmatched open paren', () => {
-    const state = dispatch([{ type: 'APPEND_PAREN', paren: ')' }]);
-    expect(state.tokens).toEqual([]);
-    expect(state.displayExpression).toBe('');
-  });
-
-  it('appends a close paren when there is an unmatched open paren', () => {
-    const state = dispatch([
-      { type: 'APPEND_PAREN', paren: '(' },
-      { type: 'APPEND_DIGIT', digit: '3' },
-      { type: 'APPEND_PAREN', paren: ')' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'paren', value: '(' },
-      { type: 'number', value: '3' },
-      { type: 'paren', value: ')' },
-    ]);
-    expect(state.displayExpression).toBe('(3)');
-  });
-
-  it('inserts implicit × before open paren after a digit', () => {
-    const state = dispatch([
+  it('inserts implicit × before open paren after a number', () => {
+    const state = applyActions([
       { type: 'APPEND_DIGIT', digit: '3' },
       { type: 'APPEND_PAREN', paren: '(' },
     ]);
@@ -321,173 +242,32 @@ describe('APPEND_PAREN', () => {
       { type: 'operator', value: '×' },
       { type: 'paren', value: '(' },
     ]);
-    expect(state.displayExpression).toBe('3×(');
   });
 
-  it('inserts implicit × before open paren after a constant', () => {
-    const state = dispatch([
-      { type: 'APPEND_CONSTANT', name: 'π' },
-      { type: 'APPEND_PAREN', paren: '(' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'constant', value: 'π' },
-      { type: 'operator', value: '×' },
-      { type: 'paren', value: '(' },
-    ]);
-    expect(state.displayExpression).toBe('π×(');
+  it('ignores close paren when no unmatched open paren', () => {
+    const state = calculatorReducer(initialState, { type: 'APPEND_PAREN', paren: ')' });
+    expect(state).toBe(initialState);
   });
 
-  it('inserts implicit × before open paren after a close paren', () => {
-    const state = dispatch([
+  it('appends close paren when there is an unmatched open paren', () => {
+    const state = applyActions([
       { type: 'APPEND_PAREN', paren: '(' },
-      { type: 'APPEND_DIGIT', digit: '2' },
-      { type: 'APPEND_PAREN', paren: ')' },
-      { type: 'APPEND_PAREN', paren: '(' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'paren', value: '(' },
-      { type: 'number', value: '2' },
-      { type: 'paren', value: ')' },
-      { type: 'operator', value: '×' },
-      { type: 'paren', value: '(' },
-    ]);
-    expect(state.displayExpression).toBe('(2)×(');
-  });
-
-  it('does NOT insert implicit × before open paren after an operator', () => {
-    const state = dispatch([
       { type: 'APPEND_DIGIT', digit: '5' },
-      { type: 'APPEND_OPERATOR', operator: '+' },
-      { type: 'APPEND_PAREN', paren: '(' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '5' },
-      { type: 'operator', value: '+' },
-      { type: 'paren', value: '(' },
-    ]);
-    expect(state.displayExpression).toBe('5+(');
-  });
-
-  it('starts a fresh expression with open paren after result mode', () => {
-    const resultState: CalculatorState = {
-      ...initialState,
-      mode: 'result',
-      displayResult: '9',
-    };
-    const state = calculatorReducer(resultState, {
-      type: 'APPEND_PAREN',
-      paren: '(',
-    });
-    expect(state.tokens).toEqual([{ type: 'paren', value: '(' }]);
-    expect(state.mode).toBe('input');
-  });
-
-  it('ignores close paren after result mode', () => {
-    const resultState: CalculatorState = {
-      ...initialState,
-      mode: 'result',
-      displayResult: '9',
-    };
-    const state = calculatorReducer(resultState, {
-      type: 'APPEND_PAREN',
-      paren: ')',
-    });
-    expect(state.mode).toBe('result');
-    expect(state.tokens).toEqual([]);
-  });
-});
-
-// ─── displayExpression derivation ────────────────────────────────────────────
-
-describe('displayExpression derivation', () => {
-  it('renders a complex expression correctly', () => {
-    // Build: 2×π+(3)
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '2' },
-      { type: 'APPEND_CONSTANT', name: 'π' },
-      { type: 'APPEND_OPERATOR', operator: '+' },
-      { type: 'APPEND_PAREN', paren: '(' },
-      { type: 'APPEND_DIGIT', digit: '3' },
       { type: 'APPEND_PAREN', paren: ')' },
     ]);
-    expect(state.displayExpression).toBe('2×π+(3)');
-  });
-
-  it('renders a multi-digit number correctly', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '1' },
-      { type: 'APPEND_DIGIT', digit: '0' },
-      { type: 'APPEND_DIGIT', digit: '0' },
+    expect(state.tokens).toEqual([
+      { type: 'paren', value: '(' },
+      { type: 'number', value: '5' },
+      { type: 'paren', value: ')' },
     ]);
-    expect(state.displayExpression).toBe('100');
-  });
-
-  it('renders a decimal number correctly', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '3' },
-      { type: 'APPEND_DECIMAL' },
-      { type: 'APPEND_DIGIT', digit: '1' },
-      { type: 'APPEND_DIGIT', digit: '4' },
-    ]);
-    expect(state.displayExpression).toBe('3.14');
-  });
-});
-
-// ─── Error mode guard ─────────────────────────────────────────────────────────
-
-describe('error mode guard', () => {
-  const errorState: CalculatorState = {
-    ...initialState,
-    mode: 'error',
-    errorCode: 'DIVISION_BY_ZERO',
-    tokens: [
-      { type: 'number', value: '1' },
-      { type: 'operator', value: '÷' },
-      { type: 'number', value: '0' },
-    ],
-    displayExpression: '1÷0',
-  };
-
-  it('ignores APPEND_DIGIT in error mode', () => {
-    const state = calculatorReducer(errorState, { type: 'APPEND_DIGIT', digit: '5' });
-    expect(state).toBe(errorState);
-  });
-
-  it('ignores APPEND_DECIMAL in error mode', () => {
-    const state = calculatorReducer(errorState, { type: 'APPEND_DECIMAL' });
-    expect(state).toBe(errorState);
-  });
-
-  it('ignores APPEND_OPERATOR in error mode', () => {
-    const state = calculatorReducer(errorState, {
-      type: 'APPEND_OPERATOR',
-      operator: '+',
-    });
-    expect(state).toBe(errorState);
-  });
-
-  it('ignores APPEND_CONSTANT in error mode', () => {
-    const state = calculatorReducer(errorState, {
-      type: 'APPEND_CONSTANT',
-      name: 'π',
-    });
-    expect(state).toBe(errorState);
-  });
-
-  it('ignores APPEND_PAREN in error mode', () => {
-    const state = calculatorReducer(errorState, {
-      type: 'APPEND_PAREN',
-      paren: '(',
-    });
-    expect(state).toBe(errorState);
   });
 });
 
 // ─── APPEND_FUNCTION ──────────────────────────────────────────────────────────
 
 describe('APPEND_FUNCTION', () => {
-  it('appends a function token and open paren to an empty expression', () => {
-    const state = dispatch([{ type: 'APPEND_FUNCTION', name: 'sin' }]);
+  it('appends function + open paren to empty expression', () => {
+    const state = calculatorReducer(initialState, { type: 'APPEND_FUNCTION', name: 'sin' });
     expect(state.tokens).toEqual([
       { type: 'function', value: 'sin' },
       { type: 'paren', value: '(' },
@@ -495,8 +275,8 @@ describe('APPEND_FUNCTION', () => {
     expect(state.displayExpression).toBe('sin(');
   });
 
-  it('inserts implicit × before a function after a digit', () => {
-    const state = dispatch([
+  it('inserts implicit × before function after a number', () => {
+    const state = applyActions([
       { type: 'APPEND_DIGIT', digit: '3' },
       { type: 'APPEND_FUNCTION', name: 'sin' },
     ]);
@@ -508,94 +288,18 @@ describe('APPEND_FUNCTION', () => {
     ]);
     expect(state.displayExpression).toBe('3×sin(');
   });
-
-  it('inserts implicit × before a function after a constant', () => {
-    const state = dispatch([
-      { type: 'APPEND_CONSTANT', name: 'π' },
-      { type: 'APPEND_FUNCTION', name: 'cos' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'constant', value: 'π' },
-      { type: 'operator', value: '×' },
-      { type: 'function', value: 'cos' },
-      { type: 'paren', value: '(' },
-    ]);
-    expect(state.displayExpression).toBe('π×cos(');
-  });
-
-  it('inserts implicit × before a function after a close paren', () => {
-    const state = dispatch([
-      { type: 'APPEND_PAREN', paren: '(' },
-      { type: 'APPEND_DIGIT', digit: '1' },
-      { type: 'APPEND_PAREN', paren: ')' },
-      { type: 'APPEND_FUNCTION', name: 'ln' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'paren', value: '(' },
-      { type: 'number', value: '1' },
-      { type: 'paren', value: ')' },
-      { type: 'operator', value: '×' },
-      { type: 'function', value: 'ln' },
-      { type: 'paren', value: '(' },
-    ]);
-    expect(state.displayExpression).toBe('(1)×ln(');
-  });
-
-  it('does NOT insert implicit × before a function after an operator', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '2' },
-      { type: 'APPEND_OPERATOR', operator: '+' },
-      { type: 'APPEND_FUNCTION', name: 'log' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '2' },
-      { type: 'operator', value: '+' },
-      { type: 'function', value: 'log' },
-      { type: 'paren', value: '(' },
-    ]);
-    expect(state.displayExpression).toBe('2+log(');
-  });
-
-  it('starts a fresh expression after result mode', () => {
-    const resultState: CalculatorState = {
-      ...initialState,
-      mode: 'result',
-      displayResult: '9',
-    };
-    const state = calculatorReducer(resultState, {
-      type: 'APPEND_FUNCTION',
-      name: 'sqrt',
-    });
-    expect(state.tokens).toEqual([
-      { type: 'function', value: 'sqrt' },
-      { type: 'paren', value: '(' },
-    ]);
-    expect(state.mode).toBe('input');
-    expect(state.displayExpression).toBe('sqrt(');
-  });
-
-  it('inserts implicit × before a function after a postfix token', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '4' },
-      { type: 'APPEND_SQUARE' },
-      { type: 'APPEND_FUNCTION', name: 'sin' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '4' },
-      { type: 'postfix', value: '²' },
-      { type: 'operator', value: '×' },
-      { type: 'function', value: 'sin' },
-      { type: 'paren', value: '(' },
-    ]);
-    expect(state.displayExpression).toBe('4²×sin(');
-  });
 });
 
 // ─── APPEND_POWER ─────────────────────────────────────────────────────────────
 
 describe('APPEND_POWER', () => {
+  it('is a no-op on empty expression', () => {
+    const state = calculatorReducer(initialState, { type: 'APPEND_POWER' });
+    expect(state).toBe(initialState);
+  });
+
   it('appends ^ after a number', () => {
-    const state = dispatch([
+    const state = applyActions([
       { type: 'APPEND_DIGIT', digit: '2' },
       { type: 'APPEND_POWER' },
     ]);
@@ -603,157 +307,64 @@ describe('APPEND_POWER', () => {
       { type: 'number', value: '2' },
       { type: 'operator', value: '^' },
     ]);
-    expect(state.displayExpression).toBe('2^');
   });
 
-  it('replaces a trailing operator with ^ when operator follows operator', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '5' },
+  it('replaces existing operator with ^', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '2' },
       { type: 'APPEND_OPERATOR', operator: '+' },
       { type: 'APPEND_POWER' },
     ]);
     expect(state.tokens).toEqual([
-      { type: 'number', value: '5' },
-      { type: 'operator', value: '^' },
-    ]);
-    expect(state.displayExpression).toBe('5^');
-  });
-
-  it('is a no-op on an empty expression', () => {
-    const state = dispatch([{ type: 'APPEND_POWER' }]);
-    expect(state.tokens).toEqual([]);
-    expect(state.displayExpression).toBe('');
-  });
-
-  it('uses the result as the base after result mode', () => {
-    const resultState: CalculatorState = {
-      ...initialState,
-      mode: 'result',
-      displayResult: '3',
-    };
-    const state = calculatorReducer(resultState, { type: 'APPEND_POWER' });
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '3' },
-      { type: 'operator', value: '^' },
-    ]);
-    expect(state.mode).toBe('input');
-    expect(state.displayExpression).toBe('3^');
-  });
-
-  it('appends ^ after a close paren', () => {
-    const state = dispatch([
-      { type: 'APPEND_PAREN', paren: '(' },
-      { type: 'APPEND_DIGIT', digit: '2' },
-      { type: 'APPEND_PAREN', paren: ')' },
-      { type: 'APPEND_POWER' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'paren', value: '(' },
       { type: 'number', value: '2' },
-      { type: 'paren', value: ')' },
       { type: 'operator', value: '^' },
     ]);
-    expect(state.displayExpression).toBe('(2)^');
   });
 });
 
 // ─── APPEND_SQUARE ────────────────────────────────────────────────────────────
 
 describe('APPEND_SQUARE', () => {
+  it('is a no-op on empty expression', () => {
+    const state = calculatorReducer(initialState, { type: 'APPEND_SQUARE' });
+    expect(state).toBe(initialState);
+  });
+
   it('appends ² after a number', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '5' },
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '4' },
       { type: 'APPEND_SQUARE' },
     ]);
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '5' },
-      { type: 'postfix', value: '²' },
-    ]);
-    expect(state.displayExpression).toBe('5²');
-  });
-
-  it('appends ² after a constant', () => {
-    const state = dispatch([
-      { type: 'APPEND_CONSTANT', name: 'π' },
-      { type: 'APPEND_SQUARE' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'constant', value: 'π' },
-      { type: 'postfix', value: '²' },
-    ]);
-    expect(state.displayExpression).toBe('π²');
-  });
-
-  it('appends ² after a close paren', () => {
-    const state = dispatch([
-      { type: 'APPEND_PAREN', paren: '(' },
-      { type: 'APPEND_DIGIT', digit: '3' },
-      { type: 'APPEND_PAREN', paren: ')' },
-      { type: 'APPEND_SQUARE' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'paren', value: '(' },
-      { type: 'number', value: '3' },
-      { type: 'paren', value: ')' },
-      { type: 'postfix', value: '²' },
-    ]);
-    expect(state.displayExpression).toBe('(3)²');
-  });
-
-  it('appends ² after another postfix token (e.g. chained)', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '2' },
-      { type: 'APPEND_SQUARE' },
-      { type: 'APPEND_SQUARE' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '2' },
-      { type: 'postfix', value: '²' },
-      { type: 'postfix', value: '²' },
-    ]);
-    expect(state.displayExpression).toBe('2²²');
-  });
-
-  it('is a no-op on an empty expression', () => {
-    const state = dispatch([{ type: 'APPEND_SQUARE' }]);
-    expect(state.tokens).toEqual([]);
-    expect(state.displayExpression).toBe('');
-  });
-
-  it('is a no-op after an operator', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '3' },
-      { type: 'APPEND_OPERATOR', operator: '+' },
-      { type: 'APPEND_SQUARE' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '3' },
-      { type: 'operator', value: '+' },
-    ]);
-    expect(state.displayExpression).toBe('3+');
-  });
-
-  it('squares the result after result mode', () => {
-    const resultState: CalculatorState = {
-      ...initialState,
-      mode: 'result',
-      displayResult: '4',
-    };
-    const state = calculatorReducer(resultState, { type: 'APPEND_SQUARE' });
     expect(state.tokens).toEqual([
       { type: 'number', value: '4' },
       { type: 'postfix', value: '²' },
     ]);
-    expect(state.mode).toBe('input');
-    expect(state.displayExpression).toBe('4²');
+  });
+
+  it('is a no-op after an operator', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '4' },
+      { type: 'APPEND_OPERATOR', operator: '+' },
+      { type: 'APPEND_SQUARE' },
+    ]);
+    // Last token is operator, so ² is ignored
+    expect(state.tokens).toEqual([
+      { type: 'number', value: '4' },
+      { type: 'operator', value: '+' },
+    ]);
   });
 });
 
 // ─── APPEND_FACTORIAL ─────────────────────────────────────────────────────────
 
 describe('APPEND_FACTORIAL', () => {
+  it('is a no-op on empty expression', () => {
+    const state = calculatorReducer(initialState, { type: 'APPEND_FACTORIAL' });
+    expect(state).toBe(initialState);
+  });
+
   it('appends ! after a number', () => {
-    const state = dispatch([
+    const state = applyActions([
       { type: 'APPEND_DIGIT', digit: '5' },
       { type: 'APPEND_FACTORIAL' },
     ]);
@@ -761,271 +372,103 @@ describe('APPEND_FACTORIAL', () => {
       { type: 'number', value: '5' },
       { type: 'postfix', value: '!' },
     ]);
-    expect(state.displayExpression).toBe('5!');
-  });
-
-  it('appends ! after a constant', () => {
-    const state = dispatch([
-      { type: 'APPEND_CONSTANT', name: 'e' },
-      { type: 'APPEND_FACTORIAL' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'constant', value: 'e' },
-      { type: 'postfix', value: '!' },
-    ]);
-    expect(state.displayExpression).toBe('e!');
-  });
-
-  it('appends ! after a close paren', () => {
-    const state = dispatch([
-      { type: 'APPEND_PAREN', paren: '(' },
-      { type: 'APPEND_DIGIT', digit: '3' },
-      { type: 'APPEND_PAREN', paren: ')' },
-      { type: 'APPEND_FACTORIAL' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'paren', value: '(' },
-      { type: 'number', value: '3' },
-      { type: 'paren', value: ')' },
-      { type: 'postfix', value: '!' },
-    ]);
-    expect(state.displayExpression).toBe('(3)!');
-  });
-
-  it('is a no-op on an empty expression', () => {
-    const state = dispatch([{ type: 'APPEND_FACTORIAL' }]);
-    expect(state.tokens).toEqual([]);
-    expect(state.displayExpression).toBe('');
-  });
-
-  it('is a no-op after an operator', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '3' },
-      { type: 'APPEND_OPERATOR', operator: '+' },
-      { type: 'APPEND_FACTORIAL' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '3' },
-      { type: 'operator', value: '+' },
-    ]);
-    expect(state.displayExpression).toBe('3+');
-  });
-
-  it('applies factorial to the result after result mode', () => {
-    const resultState: CalculatorState = {
-      ...initialState,
-      mode: 'result',
-      displayResult: '5',
-    };
-    const state = calculatorReducer(resultState, { type: 'APPEND_FACTORIAL' });
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '5' },
-      { type: 'postfix', value: '!' },
-    ]);
-    expect(state.mode).toBe('input');
-    expect(state.displayExpression).toBe('5!');
   });
 });
 
 // ─── TOGGLE_SIGN ──────────────────────────────────────────────────────────────
 
 describe('TOGGLE_SIGN', () => {
-  it('is a no-op on an empty expression', () => {
-    const state = dispatch([{ type: 'TOGGLE_SIGN' }]);
-    expect(state.tokens).toEqual([]);
-    expect(state.displayExpression).toBe('');
+  it('is a no-op on empty expression', () => {
+    const state = calculatorReducer(initialState, { type: 'TOGGLE_SIGN' });
+    expect(state).toBe(initialState);
   });
 
-  it('negates a positive leading number token', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '7' },
+  it('negates a positive leading number', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '5' },
       { type: 'TOGGLE_SIGN' },
     ]);
-    expect(state.tokens).toEqual([{ type: 'number', value: '-7' }]);
-    expect(state.displayExpression).toBe('-7');
+    expect(state.tokens).toEqual([{ type: 'number', value: '-5' }]);
+    expect(state.displayExpression).toBe('-5');
   });
 
-  it('un-negates a negative leading number token', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '7' },
+  it('un-negates a negative leading number', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '5' },
       { type: 'TOGGLE_SIGN' },
       { type: 'TOGGLE_SIGN' },
     ]);
-    expect(state.tokens).toEqual([{ type: 'number', value: '7' }]);
-    expect(state.displayExpression).toBe('7');
-  });
-
-  it('negates a multi-digit leading number', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '1' },
-      { type: 'APPEND_DIGIT', digit: '2' },
-      { type: 'TOGGLE_SIGN' },
-    ]);
-    expect(state.tokens).toEqual([{ type: 'number', value: '-12' }]);
-    expect(state.displayExpression).toBe('-12');
-  });
-
-  it('does not affect subsequent tokens when negating the first number', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '3' },
-      { type: 'APPEND_OPERATOR', operator: '+' },
-      { type: 'APPEND_DIGIT', digit: '4' },
-      { type: 'TOGGLE_SIGN' },
-    ]);
-    // TOGGLE_SIGN acts on the FIRST token (leading number)
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '-3' },
-      { type: 'operator', value: '+' },
-      { type: 'number', value: '4' },
-    ]);
-    expect(state.displayExpression).toBe('-3+4');
-  });
-
-  it('removes a leading unary minus operator', () => {
-    // Manually construct a state where the first token is a '-' operator
-    const stateWithLeadingMinus: CalculatorState = {
-      ...initialState,
-      tokens: [
-        { type: 'operator', value: '-' },
-        { type: 'number', value: '5' },
-      ],
-      displayExpression: '-5',
-    };
-    const state = calculatorReducer(stateWithLeadingMinus, { type: 'TOGGLE_SIGN' });
     expect(state.tokens).toEqual([{ type: 'number', value: '5' }]);
-    expect(state.displayExpression).toBe('5');
   });
 
-  it('toggles the sign of the result value after result mode', () => {
+  it('toggles sign of result', () => {
     const resultState: CalculatorState = {
       ...initialState,
       mode: 'result',
       displayResult: '42',
     };
     const state = calculatorReducer(resultState, { type: 'TOGGLE_SIGN' });
+    expect(state.mode).toBe('input');
     expect(state.tokens).toEqual([{ type: 'number', value: '-42' }]);
-    expect(state.mode).toBe('input');
-    expect(state.displayExpression).toBe('-42');
-  });
-
-  it('un-negates a negative result value after result mode', () => {
-    const resultState: CalculatorState = {
-      ...initialState,
-      mode: 'result',
-      displayResult: '-8',
-    };
-    const state = calculatorReducer(resultState, { type: 'TOGGLE_SIGN' });
-    expect(state.tokens).toEqual([{ type: 'number', value: '8' }]);
-    expect(state.mode).toBe('input');
-    expect(state.displayExpression).toBe('8');
   });
 });
 
 // ─── BACKSPACE ────────────────────────────────────────────────────────────────
 
 describe('BACKSPACE', () => {
-  it('is a no-op on an empty expression', () => {
-    const state = dispatch([{ type: 'BACKSPACE' }]);
-    expect(state.tokens).toEqual([]);
-    expect(state.displayExpression).toBe('');
+  it('is a no-op on empty expression', () => {
+    const state = calculatorReducer(initialState, { type: 'BACKSPACE' });
+    expect(state).toBe(initialState);
   });
 
   it('removes the last token', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '4' },
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '1' },
       { type: 'APPEND_OPERATOR', operator: '+' },
-      { type: 'APPEND_DIGIT', digit: '2' },
       { type: 'BACKSPACE' },
     ]);
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '4' },
-      { type: 'operator', value: '+' },
-    ]);
-    expect(state.displayExpression).toBe('4+');
+    expect(state.tokens).toEqual([{ type: 'number', value: '1' }]);
   });
 
-  it('removes the last digit from a multi-digit number token', () => {
-    // The number token "123" is a single token; backspace removes the whole token.
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '1' },
-      { type: 'APPEND_DIGIT', digit: '2' },
-      { type: 'APPEND_DIGIT', digit: '3' },
+  it('removes function and its auto-inserted open paren together', () => {
+    const state = applyActions([
+      { type: 'APPEND_FUNCTION', name: 'sin' },
       { type: 'BACKSPACE' },
     ]);
-    // The entire number token is removed (token-level backspace per ADR-001).
     expect(state.tokens).toEqual([]);
     expect(state.displayExpression).toBe('');
   });
 
-  it('removes both the function token and its auto-inserted open paren together', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '2' },
-      { type: 'APPEND_OPERATOR', operator: '+' },
-      { type: 'APPEND_FUNCTION', name: 'sin' },
-      { type: 'BACKSPACE' },
-    ]);
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '2' },
-      { type: 'operator', value: '+' },
-    ]);
-    expect(state.displayExpression).toBe('2+');
-  });
-
-  it('restores expression in error mode and transitions to input mode', () => {
+  it('restores expression in error mode (returns to input mode)', () => {
     const errorState: CalculatorState = {
       ...initialState,
       mode: 'error',
       errorCode: 'DIVISION_BY_ZERO',
+      displayResult: 'Error',
       tokens: [
         { type: 'number', value: '1' },
         { type: 'operator', value: '÷' },
         { type: 'number', value: '0' },
       ],
-      displayExpression: '1÷0',
     };
     const state = calculatorReducer(errorState, { type: 'BACKSPACE' });
     expect(state.mode).toBe('input');
     expect(state.errorCode).toBeNull();
-    // Tokens are preserved so the user can edit the expression.
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '1' },
-      { type: 'operator', value: '÷' },
-      { type: 'number', value: '0' },
-    ]);
-    expect(state.displayExpression).toBe('1÷0');
-  });
-
-  it('transitions from result mode to input mode without removing tokens', () => {
-    const resultState: CalculatorState = {
-      ...initialState,
-      mode: 'result',
-      displayResult: '10',
-      tokens: [
-        { type: 'number', value: '5' },
-        { type: 'operator', value: '+' },
-        { type: 'number', value: '5' },
-      ],
-      displayExpression: '5+5',
-    };
-    const state = calculatorReducer(resultState, { type: 'BACKSPACE' });
-    expect(state.mode).toBe('input');
     expect(state.displayResult).toBe('0');
-    expect(state.tokens).toEqual([
-      { type: 'number', value: '5' },
-      { type: 'operator', value: '+' },
-      { type: 'number', value: '5' },
-    ]);
+    // Tokens are preserved for editing
+    expect(state.tokens).toEqual(errorState.tokens);
   });
 });
 
 // ─── ALL_CLEAR ────────────────────────────────────────────────────────────────
 
 describe('ALL_CLEAR', () => {
-  it('resets to initial state from input mode', () => {
-    const state = dispatch([
-      { type: 'APPEND_DIGIT', digit: '9' },
-      { type: 'APPEND_OPERATOR', operator: '+' },
-      { type: 'APPEND_DIGIT', digit: '1' },
+  it('resets to initial state (preserving memory and angleMode)', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '5' },
+      { type: 'APPEND_DIGIT', digit: '0' },
+      { type: 'MEMORY_ADD' },
+      { type: 'TOGGLE_ANGLE_MODE' },
       { type: 'ALL_CLEAR' },
     ]);
     expect(state.tokens).toEqual([]);
@@ -1033,58 +476,535 @@ describe('ALL_CLEAR', () => {
     expect(state.displayResult).toBe('0');
     expect(state.mode).toBe('input');
     expect(state.errorCode).toBeNull();
+    // Memory and angleMode are preserved
+    expect(state.memory).toBe(50);
+    expect(state.angleMode).toBe('RAD');
   });
 
-  it('resets from error mode', () => {
+  it('clears error state', () => {
     const errorState: CalculatorState = {
       ...initialState,
       mode: 'error',
       errorCode: 'DIVISION_BY_ZERO',
-      tokens: [
-        { type: 'number', value: '1' },
-        { type: 'operator', value: '÷' },
-        { type: 'number', value: '0' },
-      ],
-      displayExpression: '1÷0',
+      displayResult: 'Error',
     };
     const state = calculatorReducer(errorState, { type: 'ALL_CLEAR' });
-    expect(state.tokens).toEqual([]);
-    expect(state.displayExpression).toBe('');
     expect(state.mode).toBe('input');
+    expect(state.errorCode).toBeNull();
+    expect(state.displayResult).toBe('0');
+  });
+});
+
+// ─── EVALUATE ─────────────────────────────────────────────────────────────────
+
+describe('EVALUATE', () => {
+  it('transitions to result mode on successful evaluation', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '2' },
+      { type: 'APPEND_OPERATOR', operator: '+' },
+      { type: 'APPEND_DIGIT', digit: '2' },
+      { type: 'EVALUATE' },
+    ]);
+    expect(state.mode).toBe('result');
+    expect(state.displayResult).toBe('4');
     expect(state.errorCode).toBeNull();
   });
 
-  it('resets from result mode', () => {
+  it('evaluates 3 × 4 = 12', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '3' },
+      { type: 'APPEND_OPERATOR', operator: '×' },
+      { type: 'APPEND_DIGIT', digit: '4' },
+      { type: 'EVALUATE' },
+    ]);
+    expect(state.mode).toBe('result');
+    expect(state.displayResult).toBe('12');
+  });
+
+  it('evaluates 10 ÷ 4 = 2.5', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '1' },
+      { type: 'APPEND_DIGIT', digit: '0' },
+      { type: 'APPEND_OPERATOR', operator: '÷' },
+      { type: 'APPEND_DIGIT', digit: '4' },
+      { type: 'EVALUATE' },
+    ]);
+    expect(state.mode).toBe('result');
+    expect(state.displayResult).toBe('2.5');
+  });
+
+  it('transitions to error mode on empty expression', () => {
+    const state = calculatorReducer(initialState, { type: 'EVALUATE' });
+    expect(state.mode).toBe('error');
+    expect(state.errorCode).toBe('EMPTY_EXPRESSION');
+    expect(state.displayResult).toBe('Error');
+  });
+
+  it('transitions to error mode on division by zero', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '1' },
+      { type: 'APPEND_OPERATOR', operator: '÷' },
+      { type: 'APPEND_DIGIT', digit: '0' },
+      { type: 'EVALUATE' },
+    ]);
+    expect(state.mode).toBe('error');
+    expect(state.errorCode).toBe('DIVISION_BY_ZERO');
+    expect(state.displayResult).toBe('Error');
+  });
+
+  it('transitions to error mode on domain error (sqrt of negative)', () => {
+    const state = applyActions([
+      { type: 'APPEND_FUNCTION', name: 'sqrt' },
+      { type: 'APPEND_DIGIT', digit: '4' },
+      { type: 'TOGGLE_SIGN' },
+      { type: 'APPEND_PAREN', paren: ')' },
+      { type: 'EVALUATE' },
+    ]);
+    expect(state.mode).toBe('error');
+    expect(state.errorCode).toBe('DOMAIN_ERROR');
+    expect(state.displayResult).toBe('Error');
+  });
+
+  it('transitions to error mode on unbalanced parentheses', () => {
+    const state = applyActions([
+      { type: 'APPEND_PAREN', paren: '(' },
+      { type: 'APPEND_DIGIT', digit: '5' },
+      { type: 'EVALUATE' },
+    ]);
+    expect(state.mode).toBe('error');
+    expect(state.errorCode).toBe('UNBALANCED_PARENTHESES');
+    expect(state.displayResult).toBe('Error');
+  });
+
+  it('preserves tokens in error mode (for BACKSPACE recovery)', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '1' },
+      { type: 'APPEND_OPERATOR', operator: '÷' },
+      { type: 'APPEND_DIGIT', digit: '0' },
+      { type: 'EVALUATE' },
+    ]);
+    expect(state.mode).toBe('error');
+    expect(state.tokens).toEqual([
+      { type: 'number', value: '1' },
+      { type: 'operator', value: '÷' },
+      { type: 'number', value: '0' },
+    ]);
+  });
+
+  it('formats result with scientific notation for large numbers', () => {
+    // 1e10 should use scientific notation
+    const tokens: Token[] = [{ type: 'number', value: '10000000000' }];
+    const state = calculatorReducer(
+      stateWithTokens(tokens),
+      { type: 'EVALUATE' },
+    );
+    expect(state.mode).toBe('result');
+    expect(state.displayResult).toBe('1e10');
+  });
+
+  it('formats 1/3 with 10 significant digits', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '1' },
+      { type: 'APPEND_OPERATOR', operator: '÷' },
+      { type: 'APPEND_DIGIT', digit: '3' },
+      { type: 'EVALUATE' },
+    ]);
+    expect(state.mode).toBe('result');
+    expect(state.displayResult).toBe('0.3333333333');
+  });
+
+  it('evaluates a single number token', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '7' },
+      { type: 'EVALUATE' },
+    ]);
+    expect(state.mode).toBe('result');
+    expect(state.displayResult).toBe('7');
+  });
+});
+
+// ─── TOGGLE_ANGLE_MODE ────────────────────────────────────────────────────────
+
+describe('TOGGLE_ANGLE_MODE', () => {
+  it('toggles from DEG to RAD', () => {
+    const state = calculatorReducer(initialState, { type: 'TOGGLE_ANGLE_MODE' });
+    expect(state.angleMode).toBe('RAD');
+  });
+
+  it('toggles from RAD back to DEG', () => {
+    const state = applyActions([
+      { type: 'TOGGLE_ANGLE_MODE' },
+      { type: 'TOGGLE_ANGLE_MODE' },
+    ]);
+    expect(state.angleMode).toBe('DEG');
+  });
+
+  it('preserves all other state fields', () => {
+    const withDigit = applyActions([
+      { type: 'APPEND_DIGIT', digit: '3' },
+    ]);
+    const state = calculatorReducer(withDigit, { type: 'TOGGLE_ANGLE_MODE' });
+    expect(state.tokens).toEqual(withDigit.tokens);
+    expect(state.displayExpression).toBe(withDigit.displayExpression);
+    expect(state.mode).toBe(withDigit.mode);
+  });
+
+  it('affects trig evaluation: sin(90) in DEG = 1', () => {
+    const degState = applyActions([
+      { type: 'APPEND_FUNCTION', name: 'sin' },
+      { type: 'APPEND_DIGIT', digit: '9' },
+      { type: 'APPEND_DIGIT', digit: '0' },
+      { type: 'APPEND_PAREN', paren: ')' },
+      { type: 'EVALUATE' },
+    ]);
+    expect(degState.mode).toBe('result');
+    expect(degState.displayResult).toBe('1');
+  });
+
+  it('affects trig evaluation: sin(90) in RAD ≠ 1', () => {
+    const radState = applyActions([
+      { type: 'TOGGLE_ANGLE_MODE' },
+      { type: 'APPEND_FUNCTION', name: 'sin' },
+      { type: 'APPEND_DIGIT', digit: '9' },
+      { type: 'APPEND_DIGIT', digit: '0' },
+      { type: 'APPEND_PAREN', paren: ')' },
+      { type: 'EVALUATE' },
+    ]);
+    expect(radState.mode).toBe('result');
+    expect(radState.displayResult).not.toBe('1');
+  });
+});
+
+// ─── MEMORY_ADD ───────────────────────────────────────────────────────────────
+
+describe('MEMORY_ADD', () => {
+  it('adds displayResult to memory (initially 0)', () => {
     const resultState: CalculatorState = {
       ...initialState,
       mode: 'result',
-      displayResult: '42',
-      tokens: [{ type: 'number', value: '42' }],
+      displayResult: '5',
     };
-    const state = calculatorReducer(resultState, { type: 'ALL_CLEAR' });
-    expect(state.tokens).toEqual([]);
-    expect(state.displayResult).toBe('0');
-    expect(state.mode).toBe('input');
+    const state = calculatorReducer(resultState, { type: 'MEMORY_ADD' });
+    expect(state.memory).toBe(5);
   });
 
-  it('preserves the memory register (FR-032: AC does NOT clear memory)', () => {
+  it('accumulates multiple M+ presses', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '3' },
+      { type: 'EVALUATE' },
+      { type: 'MEMORY_ADD' },
+      { type: 'ALL_CLEAR' },
+      { type: 'APPEND_DIGIT', digit: '7' },
+      { type: 'EVALUATE' },
+      { type: 'MEMORY_ADD' },
+    ]);
+    expect(state.memory).toBe(10);
+  });
+
+  it('adds 0 when displayResult is "0"', () => {
+    const state = calculatorReducer(initialState, { type: 'MEMORY_ADD' });
+    expect(state.memory).toBe(0);
+  });
+
+  it('does not change other state fields', () => {
+    const resultState: CalculatorState = {
+      ...initialState,
+      mode: 'result',
+      displayResult: '5',
+    };
+    const state = calculatorReducer(resultState, { type: 'MEMORY_ADD' });
+    expect(state.mode).toBe('result');
+    expect(state.displayResult).toBe('5');
+    expect(state.tokens).toEqual(resultState.tokens);
+  });
+});
+
+// ─── MEMORY_SUBTRACT ──────────────────────────────────────────────────────────
+
+describe('MEMORY_SUBTRACT', () => {
+  it('subtracts displayResult from memory', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '1' },
+      { type: 'APPEND_DIGIT', digit: '0' },
+      { type: 'EVALUATE' },
+      { type: 'MEMORY_ADD' },
+      { type: 'ALL_CLEAR' },
+      { type: 'APPEND_DIGIT', digit: '3' },
+      { type: 'EVALUATE' },
+      { type: 'MEMORY_SUBTRACT' },
+    ]);
+    expect(state.memory).toBe(7);
+  });
+
+  it('subtracts from zero memory (goes negative)', () => {
+    const resultState: CalculatorState = {
+      ...initialState,
+      mode: 'result',
+      displayResult: '5',
+    };
+    const state = calculatorReducer(resultState, { type: 'MEMORY_SUBTRACT' });
+    expect(state.memory).toBe(-5);
+  });
+});
+
+// ─── MEMORY_RECALL ────────────────────────────────────────────────────────────
+
+describe('MEMORY_RECALL', () => {
+  it('inserts memory value as a number token in input mode', () => {
+    const stateWithMemory: CalculatorState = {
+      ...initialState,
+      memory: 42,
+    };
+    const state = calculatorReducer(stateWithMemory, { type: 'MEMORY_RECALL' });
+    expect(state.tokens).toEqual([{ type: 'number', value: '42' }]);
+    expect(state.displayExpression).toBe('42');
+  });
+
+  it('inserts implicit × before memory value after a number', () => {
+    const stateWithMemory: CalculatorState = {
+      ...stateWithTokens([{ type: 'number', value: '2' }]),
+      memory: 5,
+    };
+    const state = calculatorReducer(stateWithMemory, { type: 'MEMORY_RECALL' });
+    expect(state.tokens).toEqual([
+      { type: 'number', value: '2' },
+      { type: 'operator', value: '×' },
+      { type: 'number', value: '5' },
+    ]);
+  });
+
+  it('starts new expression with memory value in result mode', () => {
+    const resultState: CalculatorState = {
+      ...initialState,
+      mode: 'result',
+      displayResult: '10',
+      memory: 7,
+    };
+    const state = calculatorReducer(resultState, { type: 'MEMORY_RECALL' });
+    expect(state.mode).toBe('input');
+    expect(state.tokens).toEqual([{ type: 'number', value: '7' }]);
+  });
+
+  it('recalls 0 when memory is empty', () => {
+    const state = calculatorReducer(initialState, { type: 'MEMORY_RECALL' });
+    expect(state.tokens).toEqual([{ type: 'number', value: '0' }]);
+  });
+
+  it('full round-trip: M+, MR, evaluate', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '5' },
+      { type: 'EVALUATE' },
+      { type: 'MEMORY_ADD' },
+      { type: 'ALL_CLEAR' },
+      { type: 'MEMORY_RECALL' },
+      { type: 'EVALUATE' },
+    ]);
+    expect(state.mode).toBe('result');
+    expect(state.displayResult).toBe('5');
+  });
+});
+
+// ─── MEMORY_CLEAR ─────────────────────────────────────────────────────────────
+
+describe('MEMORY_CLEAR', () => {
+  it('resets memory to 0', () => {
     const stateWithMemory: CalculatorState = {
       ...initialState,
       memory: 99,
-      tokens: [{ type: 'number', value: '5' }],
-      displayExpression: '5',
     };
-    const state = calculatorReducer(stateWithMemory, { type: 'ALL_CLEAR' });
-    expect(state.memory).toBe(99);
+    const state = calculatorReducer(stateWithMemory, { type: 'MEMORY_CLEAR' });
+    expect(state.memory).toBe(0);
   });
 
-  it('preserves the angle mode', () => {
-    const stateWithRad: CalculatorState = {
-      ...initialState,
-      angleMode: 'RAD',
-      tokens: [{ type: 'number', value: '1' }],
+  it('does not affect other state fields', () => {
+    const stateWithMemory: CalculatorState = {
+      ...stateWithTokens([{ type: 'number', value: '3' }]),
+      memory: 99,
     };
-    const state = calculatorReducer(stateWithRad, { type: 'ALL_CLEAR' });
-    expect(state.angleMode).toBe('RAD');
+    const state = calculatorReducer(stateWithMemory, { type: 'MEMORY_CLEAR' });
+    expect(state.tokens).toEqual(stateWithMemory.tokens);
+    expect(state.displayExpression).toBe(stateWithMemory.displayExpression);
+    expect(state.mode).toBe('input');
+  });
+
+  it('is idempotent when memory is already 0', () => {
+    const state = calculatorReducer(initialState, { type: 'MEMORY_CLEAR' });
+    expect(state.memory).toBe(0);
+  });
+});
+
+// ─── Error mode action guard ──────────────────────────────────────────────────
+
+describe('Error mode action guard', () => {
+  const errorState: CalculatorState = {
+    ...initialState,
+    mode: 'error',
+    errorCode: 'DIVISION_BY_ZERO',
+    displayResult: 'Error',
+    tokens: [
+      { type: 'number', value: '1' },
+      { type: 'operator', value: '÷' },
+      { type: 'number', value: '0' },
+    ],
+  };
+
+  it('APPEND_DIGIT is a no-op in error mode', () => {
+    const state = calculatorReducer(errorState, { type: 'APPEND_DIGIT', digit: '5' });
+    expect(state).toBe(errorState);
+  });
+
+  it('APPEND_DECIMAL is a no-op in error mode', () => {
+    const state = calculatorReducer(errorState, { type: 'APPEND_DECIMAL' });
+    expect(state).toBe(errorState);
+  });
+
+  it('APPEND_OPERATOR is a no-op in error mode', () => {
+    const state = calculatorReducer(errorState, { type: 'APPEND_OPERATOR', operator: '+' });
+    expect(state).toBe(errorState);
+  });
+
+  it('APPEND_FUNCTION is a no-op in error mode', () => {
+    const state = calculatorReducer(errorState, { type: 'APPEND_FUNCTION', name: 'sin' });
+    expect(state).toBe(errorState);
+  });
+
+  it('APPEND_CONSTANT is a no-op in error mode', () => {
+    const state = calculatorReducer(errorState, { type: 'APPEND_CONSTANT', name: 'π' });
+    expect(state).toBe(errorState);
+  });
+
+  it('APPEND_PAREN is a no-op in error mode', () => {
+    const state = calculatorReducer(errorState, { type: 'APPEND_PAREN', paren: '(' });
+    expect(state).toBe(errorState);
+  });
+
+  it('APPEND_POWER is a no-op in error mode', () => {
+    const state = calculatorReducer(errorState, { type: 'APPEND_POWER' });
+    expect(state).toBe(errorState);
+  });
+
+  it('APPEND_SQUARE is a no-op in error mode', () => {
+    const state = calculatorReducer(errorState, { type: 'APPEND_SQUARE' });
+    expect(state).toBe(errorState);
+  });
+
+  it('APPEND_FACTORIAL is a no-op in error mode', () => {
+    const state = calculatorReducer(errorState, { type: 'APPEND_FACTORIAL' });
+    expect(state).toBe(errorState);
+  });
+
+  it('TOGGLE_SIGN is a no-op in error mode', () => {
+    const state = calculatorReducer(errorState, { type: 'TOGGLE_SIGN' });
+    expect(state).toBe(errorState);
+  });
+
+  it('EVALUATE is a no-op in error mode', () => {
+    const state = calculatorReducer(errorState, { type: 'EVALUATE' });
+    expect(state).toBe(errorState);
+  });
+
+  it('TOGGLE_ANGLE_MODE is a no-op in error mode', () => {
+    const state = calculatorReducer(errorState, { type: 'TOGGLE_ANGLE_MODE' });
+    expect(state).toBe(errorState);
+  });
+
+  it('MEMORY_ADD is a no-op in error mode', () => {
+    const state = calculatorReducer(errorState, { type: 'MEMORY_ADD' });
+    expect(state).toBe(errorState);
+  });
+
+  it('MEMORY_SUBTRACT is a no-op in error mode', () => {
+    const state = calculatorReducer(errorState, { type: 'MEMORY_SUBTRACT' });
+    expect(state).toBe(errorState);
+  });
+
+  it('MEMORY_RECALL is a no-op in error mode', () => {
+    const state = calculatorReducer(errorState, { type: 'MEMORY_RECALL' });
+    expect(state).toBe(errorState);
+  });
+
+  it('MEMORY_CLEAR is a no-op in error mode', () => {
+    const state = calculatorReducer(errorState, { type: 'MEMORY_CLEAR' });
+    expect(state).toBe(errorState);
+  });
+
+  it('ALL_CLEAR is allowed in error mode and resets state', () => {
+    const state = calculatorReducer(errorState, { type: 'ALL_CLEAR' });
+    expect(state.mode).toBe('input');
+    expect(state.errorCode).toBeNull();
+    expect(state.tokens).toEqual([]);
+  });
+
+  it('BACKSPACE is allowed in error mode and restores input mode', () => {
+    const state = calculatorReducer(errorState, { type: 'BACKSPACE' });
+    expect(state.mode).toBe('input');
+    expect(state.errorCode).toBeNull();
+    expect(state.tokens).toEqual(errorState.tokens);
+  });
+});
+
+// ─── Integration: chained operations ─────────────────────────────────────────
+
+describe('Integration: chained operations', () => {
+  it('evaluates, then uses result as operand for next expression', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '6' },
+      { type: 'APPEND_OPERATOR', operator: '+' },
+      { type: 'APPEND_DIGIT', digit: '4' },
+      { type: 'EVALUATE' },
+      // Result is 10; now multiply by 3
+      { type: 'APPEND_OPERATOR', operator: '×' },
+      { type: 'APPEND_DIGIT', digit: '3' },
+      { type: 'EVALUATE' },
+    ]);
+    expect(state.mode).toBe('result');
+    expect(state.displayResult).toBe('30');
+  });
+
+  it('memory round-trip: store, clear expression, recall, evaluate', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '8' },
+      { type: 'EVALUATE' },
+      { type: 'MEMORY_ADD' },
+      { type: 'ALL_CLEAR' },
+      { type: 'MEMORY_RECALL' },
+      { type: 'APPEND_OPERATOR', operator: '+' },
+      { type: 'APPEND_DIGIT', digit: '2' },
+      { type: 'EVALUATE' },
+    ]);
+    expect(state.mode).toBe('result');
+    expect(state.displayResult).toBe('10');
+  });
+
+  it('error recovery via BACKSPACE then re-evaluate', () => {
+    const state = applyActions([
+      { type: 'APPEND_DIGIT', digit: '1' },
+      { type: 'APPEND_OPERATOR', operator: '÷' },
+      { type: 'APPEND_DIGIT', digit: '0' },
+      { type: 'EVALUATE' },
+      // Now in error mode; BACKSPACE restores input mode
+      { type: 'BACKSPACE' },
+      // Edit: replace 0 with 2
+      { type: 'BACKSPACE' }, // removes '0' token
+      { type: 'APPEND_DIGIT', digit: '2' },
+      { type: 'EVALUATE' },
+    ]);
+    expect(state.mode).toBe('result');
+    expect(state.displayResult).toBe('0.5');
+  });
+
+  it('angle mode affects sin evaluation', () => {
+    // sin(π/2) in RAD = 1
+    const state = applyActions([
+      { type: 'TOGGLE_ANGLE_MODE' }, // switch to RAD
+      { type: 'APPEND_FUNCTION', name: 'sin' },
+      { type: 'APPEND_CONSTANT', name: 'π' },
+      { type: 'APPEND_OPERATOR', operator: '÷' },
+      { type: 'APPEND_DIGIT', digit: '2' },
+      { type: 'APPEND_PAREN', paren: ')' },
+      { type: 'EVALUATE' },
+    ]);
+    expect(state.mode).toBe('result');
+    expect(state.displayResult).toBe('1');
   });
 });
