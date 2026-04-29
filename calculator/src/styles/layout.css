@@ -1,0 +1,347 @@
+/*
+ * Layout — calculator body, display panel, and button grid.
+ * Depends on custom properties defined in variables.css.
+ */
+
+/* ── Calculator root container ─────────────────────────────────────── */
+
+.calculator-root {
+  display: flex;
+  flex-direction: column;
+  width: var(--calc-width);
+  min-width: var(--calc-min-width);
+  padding: var(--calc-padding);
+  gap: var(--space-lg);
+
+  background-color: var(--color-calc-bg);
+  border-radius: var(--calc-radius);
+  box-shadow: var(--shadow-calc);
+
+  /* Subtle top-highlight bevel to suggest physical depth */
+  border-top: 1px solid #3a3e36;
+  border-left: 1px solid #3a3e36;
+  border-right: 1px solid #111310;
+  border-bottom: 2px solid #111310;
+}
+
+/* ── Display panel ─────────────────────────────────────────────────── */
+
+.display {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: var(--display-min-height);
+  padding: var(--display-padding);
+  gap: var(--space-xs);
+
+  background-color: var(--color-display-bg);
+  border: 1px solid var(--color-display-border);
+  border-radius: var(--display-radius);
+  box-shadow: var(--shadow-display);
+}
+
+/* Status bar: angle mode + memory indicator */
+.display__status {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 1.2em;
+}
+
+.display__indicator {
+  font-family: var(--font-ui);
+  font-size: var(--font-size-indicator);
+  font-weight: bold;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-lcd-indicator);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.display__indicator--visible {
+  opacity: 1;
+}
+
+/* Expression row — scrolls horizontally when content overflows */
+.display__expression {
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  text-align: right;
+
+  font-family: var(--font-ui);
+  font-size: var(--font-size-expression);
+  color: var(--color-lcd-secondary);
+  min-height: 1.4em;
+  line-height: 1.4;
+
+  /* Hide scrollbar visually but keep it functional */
+  scrollbar-width: none;        /* Firefox */
+  -ms-overflow-style: none;     /* IE / Edge legacy */
+}
+
+.display__expression::-webkit-scrollbar {
+  display: none;                /* Chrome / Safari / new Edge */
+}
+
+/* Result row — primary large LCD number */
+.display__result {
+  text-align: right;
+  font-family: var(--font-lcd);
+  font-size: var(--font-size-result);
+  color: var(--color-lcd-primary);
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+
+  /* Prevent layout shift when result changes length */
+  min-height: 1.2em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Error state — dim the result text to amber-red */
+.display--error .display__result {
+  color: #ff6b6b;
+}
+
+.display--error .display__expression {
+  color: #cc4444;
+}
+
+/* ── Button grid ───────────────────────────────────────────────────── */
+
+.button-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--grid-cols), 1fr);
+  gap: var(--grid-gap);
+}
+
+/* ── Individual buttons ────────────────────────────────────────────── */
+
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  height: var(--btn-height);
+  padding: 0 var(--space-xs);
+
+  font-family: var(--font-ui);
+  font-size: var(--font-size-btn);
+  font-weight: 600;
+  color: var(--color-btn-text);
+  letter-spacing: 0.02em;
+
+  background-color: var(--color-btn-bg);
+  border-radius: var(--btn-radius);
+  border: none;
+  cursor: pointer;
+
+  /* Bevel effect via box-shadow */
+  box-shadow: var(--shadow-btn);
+  border-top: 1px solid var(--color-btn-border-top);
+  border-left: 1px solid var(--color-btn-border-top);
+  border-right: 1px solid var(--color-btn-border-bot);
+  border-bottom: 2px solid var(--color-btn-border-bot);
+
+  transition: var(--transition-btn);
+
+  /* Ensure minimum touch target on mobile */
+  min-width: 44px;
+  min-height: 44px;
+
+  /* Prevent text selection on rapid clicks */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.btn:hover:not([aria-disabled='true']) {
+  background-color: var(--color-btn-bg-hover);
+}
+
+.btn:active:not([aria-disabled='true']),
+.btn:focus-visible:not([aria-disabled='true']) {
+  background-color: var(--color-btn-bg-active);
+  box-shadow: var(--shadow-btn-active);
+  transform: translateY(1px);
+  outline: 2px solid var(--color-lcd-secondary);
+  outline-offset: 2px;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--color-lcd-secondary);
+  outline-offset: 2px;
+}
+
+/* Operator buttons */
+.btn--operator {
+  background-color: var(--color-btn-op-bg);
+  color: var(--color-btn-op-text);
+  border-top-color: #1f3d26;
+  border-left-color: #1f3d26;
+}
+
+.btn--operator:hover:not([aria-disabled='true']) {
+  background-color: var(--color-btn-op-bg-hover);
+}
+
+.btn--operator:active:not([aria-disabled='true']) {
+  background-color: var(--color-btn-op-active);
+}
+
+/* Function buttons */
+.btn--function {
+  background-color: var(--color-btn-fn-bg);
+  color: var(--color-btn-fn-text);
+  font-size: var(--font-size-btn-fn);
+  border-top-color: #1f2d28;
+  border-left-color: #1f2d28;
+}
+
+.btn--function:hover:not([aria-disabled='true']) {
+  background-color: var(--color-btn-fn-bg-hover);
+}
+
+.btn--function:active:not([aria-disabled='true']) {
+  background-color: var(--color-btn-fn-active);
+}
+
+/* Equals button */
+.btn--equals {
+  background-color: var(--color-btn-eq-bg);
+  color: var(--color-btn-eq-text);
+  font-size: 1.3rem;
+  border-top-color: #196619;
+  border-left-color: #196619;
+}
+
+.btn--equals:hover:not([aria-disabled='true']) {
+  background-color: var(--color-btn-eq-bg-hover);
+}
+
+.btn--equals:active:not([aria-disabled='true']) {
+  background-color: var(--color-btn-eq-active);
+}
+
+/* AC (All Clear) button */
+.btn--clear {
+  background-color: var(--color-btn-ac-bg);
+  color: var(--color-btn-ac-text);
+  border-top-color: #4d1a1a;
+  border-left-color: #4d1a1a;
+}
+
+.btn--clear:hover:not([aria-disabled='true']) {
+  background-color: var(--color-btn-ac-bg-hover);
+}
+
+.btn--clear:active:not([aria-disabled='true']) {
+  background-color: var(--color-btn-ac-active);
+}
+
+/* Memory buttons */
+.btn--memory {
+  background-color: var(--color-btn-mem-bg);
+  color: var(--color-btn-mem-text);
+  font-size: var(--font-size-btn-fn);
+  border-top-color: #1f1f3d;
+  border-left-color: #1f1f3d;
+}
+
+.btn--memory:hover:not([aria-disabled='true']) {
+  background-color: var(--color-btn-mem-bg-hover);
+}
+
+.btn--memory:active:not([aria-disabled='true']) {
+  background-color: var(--color-btn-mem-active);
+}
+
+/* Angle mode toggle (DEG/RAD) */
+.btn--angle {
+  background-color: var(--color-btn-fn-bg);
+  color: var(--color-lcd-indicator);
+  font-size: var(--font-size-btn-fn);
+  font-weight: bold;
+  letter-spacing: 0.05em;
+}
+
+.btn--angle:hover:not([aria-disabled='true']) {
+  background-color: var(--color-btn-fn-bg-hover);
+}
+
+.btn--angle[aria-pressed='true'] {
+  /* RAD mode — slightly brighter to indicate active */
+  color: #39ff14;
+  background-color: #1a2e1a;
+}
+
+/* Disabled state — error mode */
+.btn[aria-disabled='true'] {
+  background-color: var(--color-btn-disabled-bg);
+  color: var(--color-btn-disabled-text);
+  cursor: not-allowed;
+  box-shadow: none;
+  border-top-color: #1e201d;
+  border-left-color: #1e201d;
+  border-right-color: #1e201d;
+  border-bottom-color: #1e201d;
+  transform: none;
+}
+
+/* ── Responsive: ≤ 480px (mobile) ──────────────────────────────────── */
+
+@media (max-width: 480px) {
+  :root {
+    --calc-width:       100%;
+    --calc-padding:     var(--space-md);
+    --btn-height:       52px;   /* maintain 44px+ touch target */
+    --font-size-result: 2rem;
+    --font-size-btn:    0.88rem;
+    --font-size-btn-fn: 0.72rem;
+    --grid-gap:         6px;
+  }
+
+  .calculator-root {
+    min-width: 0;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    min-height: 100dvh;
+  }
+
+  /*
+   * On mobile the grid switches to 5 columns but the equals button
+   * spans 2 rows so it is visually prominent and easy to tap.
+   * The .btn--equals element must be placed in the grid such that
+   * grid-row: span 2 gives it double height.
+   */
+  .btn--equals {
+    grid-row: span 2;
+    height: auto;             /* let the row span determine height */
+    min-height: calc(2 * var(--btn-height) + var(--grid-gap));
+    font-size: 1.5rem;
+  }
+}
+
+/* ── Responsive: ≤ 360px (very narrow) ─────────────────────────────── */
+
+@media (max-width: 360px) {
+  :root {
+    --font-size-result:     1.7rem;
+    --font-size-expression: 0.95rem;
+    --font-size-btn:        0.8rem;
+    --font-size-btn-fn:     0.65rem;
+    --btn-height:           48px;
+  }
+}
+
+/* ── Responsive: ≥ 768px (tablet / desktop) ─────────────────────────── */
+
+@media (min-width: 768px) {
+  :root {
+    --calc-width: 440px;
+  }
+}

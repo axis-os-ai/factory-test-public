@@ -1,0 +1,78 @@
+/*
+ * Global styles — reset, font registration, page centering.
+ * Import order matters: variables first, then layout.
+ */
+
+@import './variables.css';
+@import './layout.css';
+
+/*
+ * DSEG7 Classic — retro 7-segment LCD font (OFL licensed).
+ * The WOFF2 file is bundled locally; system monospace is the fallback.
+ * font-display: swap ensures text is visible immediately using the
+ * fallback font while the custom font loads.
+ */
+@font-face {
+  font-family: 'DSEG7Classic';
+  src: url('/fonts/DSEG7Classic-Regular.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ── CSS reset ─────────────────────────────────────────────────────── */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* ── Base document ─────────────────────────────────────────────────── */
+
+html {
+  /* Prevent font size inflation on mobile */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;   /* dynamic viewport height on mobile browsers */
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  background-color: var(--color-body-bg);
+  font-family: var(--font-ui);
+  color: var(--color-btn-text);
+
+  /* Subtle scanline texture to reinforce the retro LCD aesthetic */
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 0, 0, 0.08) 2px,
+    rgba(0, 0, 0, 0.08) 4px
+  );
+}
+
+/* ── Focus ring — global accessible default ────────────────────────── */
+
+:focus-visible {
+  outline: 2px solid var(--color-lcd-secondary);
+  outline-offset: 2px;
+}
+
+/* Remove default button styles that would conflict with .btn */
+button {
+  appearance: none;
+  -webkit-appearance: none;
+  background: none;
+  border: none;
+  font: inherit;
+  cursor: pointer;
+}
