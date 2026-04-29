@@ -1,0 +1,204 @@
+/* ============================================================
+   ButtonGrid — CSS Module
+   Provides grid layout and all button variant styles.
+   Class names here are referenced as plain strings in
+   ButtonGrid.tsx because the component uses the global
+   className approach for simplicity; if CSS Modules are
+   wired via import styles from './ButtonGrid.module.css'
+   the selectors below map 1-to-1 to the class names used.
+   ============================================================ */
+
+/* ----------------------------------------------------------
+   Grid container
+   9 rows × 5 columns for the full scientific layout.
+   The equals button spans 2 rows on narrow viewports.
+   ---------------------------------------------------------- */
+.buttonGrid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  padding: 12px;
+  background-color: var(--color-body, #1a1a1a);
+  border-radius: 0 0 12px 12px;
+}
+
+/* ----------------------------------------------------------
+   Base button
+   ---------------------------------------------------------- */
+.calcButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 8px 4px;
+  border: none;
+  border-radius: 6px;
+  font-family: var(--font-ui, 'Courier New', monospace);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 80ms ease, transform 60ms ease, box-shadow 60ms ease;
+  /* Raised / beveled appearance */
+  box-shadow:
+    0 3px 0 rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  outline-offset: 2px;
+}
+
+.calcButton:focus-visible {
+  outline: 2px solid var(--color-accent, #4caf50);
+}
+
+.calcButton:active:not(.calcButton--disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* ----------------------------------------------------------
+   Digit buttons  (0–9, decimal)
+   ---------------------------------------------------------- */
+.calcButton--digit {
+  background-color: var(--color-btn-digit, #2e2e2e);
+  color: var(--color-btn-digit-text, #e8e8e8);
+}
+
+.calcButton--digit:hover:not(.calcButton--disabled) {
+  background-color: var(--color-btn-digit-hover, #3a3a3a);
+}
+
+/* ----------------------------------------------------------
+   Operator buttons  (+, −, ×, ÷)
+   ---------------------------------------------------------- */
+.calcButton--operator {
+  background-color: var(--color-btn-operator, #3a3a1a);
+  color: var(--color-btn-operator-text, #c8d840);
+}
+
+.calcButton--operator:hover:not(.calcButton--disabled) {
+  background-color: var(--color-btn-operator-hover, #4a4a22);
+}
+
+/* ----------------------------------------------------------
+   Function buttons  (sin, cos, log, √, xʸ, x², n!, …)
+   ---------------------------------------------------------- */
+.calcButton--function {
+  background-color: var(--color-btn-function, #1e2e1e);
+  color: var(--color-btn-function-text, #7ec87e);
+  font-size: 0.875rem;
+}
+
+.calcButton--function:hover:not(.calcButton--disabled) {
+  background-color: var(--color-btn-function-hover, #263826);
+}
+
+/* ----------------------------------------------------------
+   Equals button
+   ---------------------------------------------------------- */
+.calcButton--equals {
+  background-color: var(--color-btn-equals, #2e6e2e);
+  color: var(--color-btn-equals-text, #d4f0d4);
+  font-size: 1.25rem;
+}
+
+.calcButton--equals:hover:not(.calcButton--disabled) {
+  background-color: var(--color-btn-equals-hover, #3a8a3a);
+}
+
+/* ----------------------------------------------------------
+   Clear / backspace buttons  (AC, ⌫)
+   ---------------------------------------------------------- */
+.calcButton--clear {
+  background-color: var(--color-btn-clear, #5a1a1a);
+  color: var(--color-btn-clear-text, #f0a0a0);
+}
+
+.calcButton--clear:hover {
+  background-color: var(--color-btn-clear-hover, #7a2222);
+}
+
+/* ----------------------------------------------------------
+   Memory buttons  (MC, MR, M+, M−)
+   ---------------------------------------------------------- */
+.calcButton--memory {
+  background-color: var(--color-btn-memory, #1a2a3a);
+  color: var(--color-btn-memory-text, #80b0d8);
+  font-size: 0.875rem;
+}
+
+.calcButton--memory:hover:not(.calcButton--disabled) {
+  background-color: var(--color-btn-memory-hover, #223344);
+}
+
+/* ----------------------------------------------------------
+   Special buttons  (π, e, +/−, (, ), DEG/RAD)
+   ---------------------------------------------------------- */
+.calcButton--special {
+  background-color: var(--color-btn-special, #282828);
+  color: var(--color-btn-special-text, #b0b0b0);
+  font-size: 0.875rem;
+}
+
+.calcButton--special:hover:not(.calcButton--disabled) {
+  background-color: var(--color-btn-special-hover, #333333);
+}
+
+/* ----------------------------------------------------------
+   Disabled state (error mode — all except AC and ⌫)
+   ---------------------------------------------------------- */
+.calcButton--disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  /* Flatten the raised appearance to signal unavailability */
+  box-shadow: none;
+  transform: none;
+}
+
+/* ----------------------------------------------------------
+   Responsive: narrow viewports (≤ 480px)
+   Increase touch targets; equals spans 2 rows.
+   ---------------------------------------------------------- */
+@media (max-width: 480px) {
+  .buttonGrid {
+    gap: 4px;
+    padding: 8px;
+  }
+
+  .calcButton {
+    min-height: 52px;
+    font-size: 0.9375rem;
+  }
+
+  .calcButton--function {
+    font-size: 0.75rem;
+  }
+
+  .calcButton--special {
+    font-size: 0.75rem;
+  }
+
+  /* Equals button spans 2 rows on mobile */
+  .calcButton--equals {
+    grid-row: span 2;
+    min-height: 108px; /* 2 × 52px + 4px gap */
+  }
+}
+
+/* ----------------------------------------------------------
+   Very narrow viewports (≤ 360px)
+   ---------------------------------------------------------- */
+@media (max-width: 360px) {
+  .calcButton {
+    min-height: 44px;
+    font-size: 0.875rem;
+    padding: 6px 2px;
+  }
+
+  .calcButton--function,
+  .calcButton--special,
+  .calcButton--memory {
+    font-size: 0.6875rem;
+  }
+}
