@@ -81,7 +81,7 @@ export function calculatorReducer(
   state: CalculatorState,
   action: CalculatorAction,
 ): CalculatorState {
-  // In error mode only ALL_CLEAR and BACKSPACE are allowed (handled in later WOs).
+  // In error mode only ALL_CLEAR and BACKSPACE are allowed.
   // All other actions are no-ops in error mode.
   if (state.mode === 'error') {
     if (action.type !== 'ALL_CLEAR' && action.type !== 'BACKSPACE') {
@@ -186,8 +186,6 @@ export function calculatorReducer(
 
       // After a result, the result becomes the first operand of a new expression.
       if (state.mode === 'result') {
-        // Re-tokenize the result value as a number token so the expression is
-        // well-formed (e.g. "42 +" rather than starting from empty).
         const resultToken: Token = { type: 'number', value: state.displayResult };
         const opToken: Token = { type: 'operator', value: op };
         const newTokens: Token[] = [resultToken, opToken];
@@ -203,16 +201,8 @@ export function calculatorReducer(
 
       const tokens = state.tokens;
 
-      // If the expression is empty, only allow unary minus (treat as starting "-").
-      // For other operators on an empty expression, ignore.
+      // Operator on empty expression is a no-op.
       if (tokens.length === 0) {
-        if (op === '-') {
-          // Insert a unary-minus-ready number token "0" then the operator,
-          // so the parser can handle it. Actually, per architecture the reducer
-          // appends tokens; unary minus is handled by TOGGLE_SIGN. For now,
-          // ignore operator on empty expression (consistent with physical calculators).
-          return state;
-        }
         return state;
       }
 
@@ -242,7 +232,7 @@ export function calculatorReducer(
     case 'APPEND_CONSTANT': {
       const constToken: Token = { type: 'constant', value: action.name };
 
-      // After a result, start a new expression (possibly "π" or "e" alone).
+      // After a result, start a new expression.
       if (state.mode === 'result') {
         const newTokens: Token[] = [constToken];
         return {
@@ -271,7 +261,6 @@ export function calculatorReducer(
 
       if (state.mode === 'result') {
         if (paren === '(') {
-          // Start a new expression with an open paren.
           const parenToken: Token = { type: 'paren', value: '(' };
           const newTokens: Token[] = [parenToken];
           return {
@@ -283,7 +272,7 @@ export function calculatorReducer(
             errorCode: null,
           };
         }
-        // Close paren after a result is a no-op (nothing to close).
+        // Close paren after a result is a no-op.
         return state;
       }
 
@@ -308,7 +297,6 @@ export function calculatorReducer(
       ).length;
 
       if (openCount <= closeCount) {
-        // No unmatched open paren — ignore.
         return state;
       }
 
@@ -318,6 +306,310 @@ export function calculatorReducer(
         ...state,
         tokens: newTokens,
         displayExpression: tokensToDisplay(newTokens),
+      };
+    }
+
+    // ── APPEND_FUNCTION ─────────────────────────────────────────────────────
+    case 'APPEND_FUNCTION': {
+      const funcToken: Token = { type: 'function', value: action.name };
+
+      // After a result, start a fresh expression with the function.
+      if (state.mode === 'result') {
+        // A function after a result starts a new expression; no implicit ×
+        // because the result is discarded (user is starting fresh).
+        const openParen: Token = { type: 'paren', value: '(' };
+        const newTokens: Token[] = [funcToken, openParen];
+        return {
+          ...state,
+          tokens: newTokens,
+          displayExpression: tokensToDisplay(newTokens),
+          displayResult: '0',
+          mode: 'input',
+          errorCode: null,
+        };
+      }
+
+      // Insert implicit × if needed (e.g. "3sin(" → "3×sin(").
+      const base = withImplicitMultiply(state.tokens);
+      // Append the function token; the opening paren is part of the function's
+      // display string (tokenToString adds it), but we also need an actual
+      // paren token so the parser sees balanced parens.
+      const openParen: Token = { type: 'paren', value: '(' };
+      const newTokens: Token[] = [...base, funcToken, openParen];
+      return {
+        ...state,
+        tokens: newTokens,
+        displayExpression: tokensToDisplay(newTokens),
+      };
+    }
+
+    // ── APPEND_POWER ────────────────────────────────────────────────────────
+    case 'APPEND_POWER': {
+      // xʸ appends a '^' operator token. Behaves like APPEND_OPERATOR but
+      // specifically for the power operator which is not in the operator union
+      // of APPEND_OPERATOR (that covers +, -, ×, ÷ only).
+
+      // After a result, use the result as the base.
+      if (state.mode === 'result') {
+        const resultToken: Token = { type: 'number', value: state.displayResult };
+        const powToken: Token = { type: 'operator', value: '^' };
+        const newTokens: Token[] = [resultToken, powToken];
+        return {
+          ...state,
+          tokens: newTokens,
+          displayExpression: tokensToDisplay(newTokens),
+          displayResult: '0',
+          mode: 'input',
+          errorCode: null,
+        };
+      }
+
+      const tokens = state.tokens;
+
+      // No-op on empty expression.
+      if (tokens.length === 0) return state;
+
+      // If the last token is already an operator (including '^'), replace it.
+      const last = tokens[tokens.length - 1];
+      if (last.type === 'operator') {
+        const powToken: Token = { type: 'operator', value: '^' };
+        const newTokens: Token[] = [...tokens.slice(0, -1), powToken];
+        return {
+          ...state,
+          tokens: newTokens,
+          displayExpression: tokensToDisplay(newTokens),
+        };
+      }
+
+      const powToken: Token = { type: 'operator', value: '^' };
+      const newTokens: Token[] = [...tokens, powToken];
+      return {
+        ...state,
+        tokens: newTokens,
+        displayExpression: tokensToDisplay(newTokens),
+      };
+    }
+
+    // ── APPEND_SQUARE ────────────────────────────────────────────────────────
+    case 'APPEND_SQUARE': {
+      // x² appends a '²' postfix token. Only valid after a number, constant,
+      // close-paren, or another postfix token. Ignored otherwise.
+
+      if (state.mode === 'result') {
+        // Square the result: treat displayResult as a number token then apply ².
+        const resultToken: Token = { type: 'number', value: state.displayResult };
+        const squareToken: Token = { type: 'postfix', value: '²' };
+        const newTokens: Token[] = [resultToken, squareToken];
+        return {
+          ...state,
+          tokens: newTokens,
+          displayExpression: tokensToDisplay(newTokens),
+          displayResult: '0',
+          mode: 'input',
+          errorCode: null,
+        };
+      }
+
+      const tokens = state.tokens;
+      if (tokens.length === 0) return state;
+
+      const last = tokens[tokens.length - 1];
+      // Only append ² after something that produces a value.
+      const canSquare =
+        last.type === 'number' ||
+        last.type === 'constant' ||
+        (last.type === 'paren' && last.value === ')') ||
+        last.type === 'postfix';
+
+      if (!canSquare) return state;
+
+      const squareToken: Token = { type: 'postfix', value: '²' };
+      const newTokens: Token[] = [...tokens, squareToken];
+      return {
+        ...state,
+        tokens: newTokens,
+        displayExpression: tokensToDisplay(newTokens),
+      };
+    }
+
+    // ── APPEND_FACTORIAL ─────────────────────────────────────────────────────
+    case 'APPEND_FACTORIAL': {
+      // n! appends a '!' postfix token. Only valid after a number, constant,
+      // close-paren, or another postfix token. Ignored otherwise.
+
+      if (state.mode === 'result') {
+        const resultToken: Token = { type: 'number', value: state.displayResult };
+        const factToken: Token = { type: 'postfix', value: '!' };
+        const newTokens: Token[] = [resultToken, factToken];
+        return {
+          ...state,
+          tokens: newTokens,
+          displayExpression: tokensToDisplay(newTokens),
+          displayResult: '0',
+          mode: 'input',
+          errorCode: null,
+        };
+      }
+
+      const tokens = state.tokens;
+      if (tokens.length === 0) return state;
+
+      const last = tokens[tokens.length - 1];
+      const canFactorial =
+        last.type === 'number' ||
+        last.type === 'constant' ||
+        (last.type === 'paren' && last.value === ')') ||
+        last.type === 'postfix';
+
+      if (!canFactorial) return state;
+
+      const factToken: Token = { type: 'postfix', value: '!' };
+      const newTokens: Token[] = [...tokens, factToken];
+      return {
+        ...state,
+        tokens: newTokens,
+        displayExpression: tokensToDisplay(newTokens),
+      };
+    }
+
+    // ── TOGGLE_SIGN ──────────────────────────────────────────────────────────
+    case 'TOGGLE_SIGN': {
+      // Negate the leading number token in the expression, or the result value.
+      // Strategy: if the first token is a number, toggle its sign by prepending
+      // or removing a '-'. If the expression starts with a unary-minus operator
+      // followed by a number, remove the operator. Otherwise wrap the whole
+      // expression in (0-...) is complex; instead we only handle the simple
+      // leading-number case, which covers the primary use case.
+
+      if (state.mode === 'result') {
+        const val = state.displayResult;
+        // Toggle the sign of the result string.
+        const toggled = val.startsWith('-') ? val.slice(1) : '-' + val;
+        // Represent as a number token so the user can continue editing.
+        const newToken: Token = { type: 'number', value: toggled };
+        const newTokens: Token[] = [newToken];
+        return {
+          ...state,
+          tokens: newTokens,
+          displayExpression: tokensToDisplay(newTokens),
+          displayResult: '0',
+          mode: 'input',
+          errorCode: null,
+        };
+      }
+
+      const tokens = state.tokens;
+      if (tokens.length === 0) return state;
+
+      const first = tokens[0];
+
+      // Case 1: expression starts with a number token — toggle its sign.
+      if (first.type === 'number') {
+        const currentValue = first.value;
+        const newValue = currentValue.startsWith('-')
+          ? currentValue.slice(1)
+          : '-' + currentValue;
+        const updatedToken: Token = { type: 'number', value: newValue };
+        const newTokens: Token[] = [updatedToken, ...tokens.slice(1)];
+        return {
+          ...state,
+          tokens: newTokens,
+          displayExpression: tokensToDisplay(newTokens),
+        };
+      }
+
+      // Case 2: expression starts with a unary '-' operator followed by more
+      // tokens — remove the leading '-' operator to un-negate.
+      if (
+        first.type === 'operator' &&
+        first.value === '-' &&
+        tokens.length > 1
+      ) {
+        const newTokens: Token[] = tokens.slice(1);
+        return {
+          ...state,
+          tokens: newTokens,
+          displayExpression: tokensToDisplay(newTokens),
+        };
+      }
+
+      // For all other cases (e.g. expression starts with a function or paren),
+      // prepend a '-' operator to negate the whole expression.
+      const negToken: Token = { type: 'operator', value: '-' };
+      const newTokens: Token[] = [negToken, ...tokens];
+      return {
+        ...state,
+        tokens: newTokens,
+        displayExpression: tokensToDisplay(newTokens),
+      };
+    }
+
+    // ── BACKSPACE ────────────────────────────────────────────────────────────
+    case 'BACKSPACE': {
+      // In error mode: restore the expression that caused the error (the tokens
+      // are still in state) and return to input mode.
+      if (state.mode === 'error') {
+        return {
+          ...state,
+          mode: 'input',
+          errorCode: null,
+          displayResult: '0',
+        };
+      }
+
+      // In result mode: clear the result and return to input mode with the
+      // original expression intact (allows editing after seeing a result).
+      if (state.mode === 'result') {
+        return {
+          ...state,
+          mode: 'input',
+          displayResult: '0',
+          errorCode: null,
+        };
+      }
+
+      // In input mode: remove the last token.
+      const tokens = state.tokens;
+      if (tokens.length === 0) return state;
+
+      // If the last token is a function, also remove the auto-inserted open paren
+      // that immediately follows it (they were inserted together in APPEND_FUNCTION).
+      // The open paren is the token just before the end if the last token is a paren
+      // — but actually in APPEND_FUNCTION we push [funcToken, openParen], so the
+      // paren is the LAST token and the function is second-to-last.
+      // So when backspacing a '(' that was auto-inserted by a function, we should
+      // also remove the function token.
+      const last = tokens[tokens.length - 1];
+      if (
+        last.type === 'paren' &&
+        last.value === '(' &&
+        tokens.length >= 2 &&
+        tokens[tokens.length - 2].type === 'function'
+      ) {
+        // Remove both the open paren and the function token together.
+        const newTokens = tokens.slice(0, -2);
+        return {
+          ...state,
+          tokens: newTokens,
+          displayExpression: tokensToDisplay(newTokens),
+        };
+      }
+
+      const newTokens = tokens.slice(0, -1);
+      return {
+        ...state,
+        tokens: newTokens,
+        displayExpression: tokensToDisplay(newTokens),
+      };
+    }
+
+    // ── ALL_CLEAR ────────────────────────────────────────────────────────────
+    case 'ALL_CLEAR': {
+      // Reset everything except memory (per FR-032: AC does NOT clear memory).
+      return {
+        ...initialState,
+        memory: state.memory,
+        angleMode: state.angleMode,
       };
     }
 
