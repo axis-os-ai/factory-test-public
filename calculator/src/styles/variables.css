@@ -1,0 +1,113 @@
+/*
+ * CSS custom properties — green LCD color theme.
+ * All theme values are defined here so the rest of the codebase
+ * references tokens, never raw values.
+ */
+
+:root {
+  /* ── Background layers ─────────────────────────────────────────── */
+  --color-body-bg:        #0d0d0d;   /* page background                */
+  --color-calc-bg:        #1c1f1a;   /* calculator body                */
+  --color-display-bg:     #0a1a0a;   /* LCD panel background           */
+  --color-display-border: #0f2e0f;   /* LCD panel border               */
+
+  /* ── LCD foreground greens ─────────────────────────────────────── */
+  --color-lcd-primary:    #39ff14;   /* bright green — result text     */
+  --color-lcd-secondary:  #1db954;   /* mid green — expression text    */
+  --color-lcd-dim:        #0d4a1a;   /* dim green — inactive segments  */
+  --color-lcd-indicator:  #39ff14;   /* M / DEG / RAD indicator dots   */
+
+  /* ── Button base ───────────────────────────────────────────────── */
+  --color-btn-bg:         #2a2e28;   /* default button face            */
+  --color-btn-bg-hover:   #353a32;   /* hover lift                     */
+  --color-btn-bg-active:  #1e211c;   /* pressed depression             */
+  --color-btn-border-top: #3d4239;   /* highlight edge (top/left)      */
+  --color-btn-border-bot: #111310;   /* shadow edge (bottom/right)     */
+  --color-btn-text:       #c8d4c0;   /* default button label           */
+
+  /* ── Button accent variants ────────────────────────────────────── */
+  /* Operator buttons (+, −, ×, ÷, =) */
+  --color-btn-op-bg:      #1a3320;
+  --color-btn-op-bg-hover:#1f3d26;
+  --color-btn-op-active:  #122618;
+  --color-btn-op-text:    #39ff14;
+
+  /* Function buttons (sin, cos, log, …) */
+  --color-btn-fn-bg:      #1a2420;
+  --color-btn-fn-bg-hover:#1f2d28;
+  --color-btn-fn-active:  #121c18;
+  --color-btn-fn-text:    #7ecfa0;
+
+  /* Equals button */
+  --color-btn-eq-bg:      #145214;
+  --color-btn-eq-bg-hover:#196619;
+  --color-btn-eq-active:  #0d3d0d;
+  --color-btn-eq-text:    #39ff14;
+
+  /* Clear / AC button */
+  --color-btn-ac-bg:      #3d1414;
+  --color-btn-ac-bg-hover:#4d1a1a;
+  --color-btn-ac-active:  #2e0e0e;
+  --color-btn-ac-text:    #ff6b6b;
+
+  /* Memory buttons */
+  --color-btn-mem-bg:     #1a1a33;
+  --color-btn-mem-bg-hover:#1f1f3d;
+  --color-btn-mem-active: #12122e;
+  --color-btn-mem-text:   #8080ff;
+
+  /* Disabled state (error mode) */
+  --color-btn-disabled-bg:   #1a1c19;
+  --color-btn-disabled-text: #3a3e38;
+
+  /* ── Typography ────────────────────────────────────────────────── */
+  --font-lcd:    'DSEG7Classic', 'Courier New', 'Lucida Console', monospace;
+  --font-ui:     'Courier New', 'Lucida Console', monospace;
+
+  --font-size-result:     2.4rem;
+  --font-size-expression: 1.1rem;
+  --font-size-indicator:  0.65rem;
+  --font-size-btn:        0.95rem;
+  --font-size-btn-fn:     0.78rem;
+
+  /* ── Spacing ───────────────────────────────────────────────────── */
+  --space-xs:   4px;
+  --space-sm:   8px;
+  --space-md:   12px;
+  --space-lg:   16px;
+  --space-xl:   24px;
+
+  /* ── Calculator body dimensions ────────────────────────────────── */
+  --calc-width:       420px;
+  --calc-min-width:   320px;
+  --calc-padding:     var(--space-lg);
+  --calc-radius:      12px;
+
+  /* ── Display panel ─────────────────────────────────────────────── */
+  --display-padding:  var(--space-md) var(--space-lg);
+  --display-radius:   6px;
+  --display-min-height: 90px;
+
+  /* ── Button grid ───────────────────────────────────────────────── */
+  --grid-cols:        5;
+  --grid-gap:         var(--space-sm);
+  --btn-height:       52px;
+  --btn-radius:       6px;
+
+  /* ── Shadows & depth ───────────────────────────────────────────── */
+  --shadow-calc:
+    0 8px 32px rgba(0, 0, 0, 0.7),
+    0 2px 8px  rgba(0, 0, 0, 0.5);
+  --shadow-display:
+    inset 0 2px 8px rgba(0, 0, 0, 0.8),
+    inset 0 0 2px  rgba(0, 0, 0, 0.6);
+  --shadow-btn:
+    2px 2px 4px rgba(0, 0, 0, 0.5),
+    -1px -1px 2px rgba(255, 255, 255, 0.04);
+  --shadow-btn-active:
+    inset 1px 1px 3px rgba(0, 0, 0, 0.6);
+
+  /* ── Transitions ───────────────────────────────────────────────── */
+  --transition-btn: background-color 80ms ease, box-shadow 80ms ease,
+                    transform 80ms ease;
+}
