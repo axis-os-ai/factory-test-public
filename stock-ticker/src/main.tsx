@@ -1,16 +1,18 @@
 import "./styles/variables.css";
 import "./styles/global.css";
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
+import React from "react";
+import ReactDOM from "react-dom/client";
 import App from "./App";
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {
-  throw new Error("Root element #root not found in the document.");
+  throw new Error(
+    "Root element #root not found. Ensure index.html contains <div id=\"root\"></div>."
+  );
 }
 
-createRoot(rootElement).render(
-  <StrictMode>
+ReactDOM.createRoot(rootElement).render(
+  <React.StrictMode>
     <App />
-  </StrictMode>
+  </React.StrictMode>
 );
