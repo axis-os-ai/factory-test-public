@@ -1,0 +1,17 @@
+:root {
+  /* Color tokens */
+  --up-color: #16a34a;       /* green-600 — price increase */
+  --down-color: #dc2626;     /* red-600   — price decrease */
+  --neutral-color: #6b7280;  /* gray-500  — no change */
+  --flash-color: #fef08a;    /* yellow-200 — row highlight on tick */
+  --background: #f9fafb;     /* gray-50   — page background */
+  --surface: #ffffff;        /* white     — card / table surface */
+  --text-primary: #111827;   /* gray-900  — primary text */
+  --text-secondary: #6b7280; /* gray-500  — secondary / muted text */
+
+  /* Typography tokens */
+  --font-family: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas,
+    "Liberation Mono", "Courier New", monospace;
+  --font-size-base: 0.9375rem; /* 15px */
+  --font-size-sm: 0.8125rem;   /* 13px */
+}

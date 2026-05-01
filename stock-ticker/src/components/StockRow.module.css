@@ -1,0 +1,26 @@
+/* Direction color classes — applied to the <tr> element */
+.up {
+  color: var(--up-color);
+}
+
+.down {
+  color: var(--down-color);
+}
+
+.neutral {
+  color: var(--neutral-color);
+}
+
+/* Flash animation — brief background highlight on each tick */
+@keyframes rowFlash {
+  0% {
+    background-color: var(--flash-color);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.flash {
+  animation: rowFlash 300ms ease-out forwards;
+}
