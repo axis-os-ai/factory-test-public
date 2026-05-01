@@ -1,4 +1,4 @@
-/* Box-sizing reset */
+/* Box-sizing reset — apply border-box to every element and its pseudo-elements */
 *,
 *::before,
 *::after {
@@ -18,7 +18,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Respect user motion preferences */
+/* Respect the user's motion preference — disable all animations */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
