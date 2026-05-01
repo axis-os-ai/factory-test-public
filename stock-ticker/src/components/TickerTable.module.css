@@ -1,0 +1,72 @@
+/* Wrapper enables horizontal scroll on narrow viewports (NFR-005) */
+.tableWrapper {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-base);
+  font-family: var(--font-family);
+}
+
+.caption {
+  /* Visually hidden — screen readers still announce it; sighted users see
+     the page heading instead. Uncomment the display rule to show it. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.table thead tr {
+  border-bottom: 2px solid var(--text-secondary);
+}
+
+.table th {
+  padding: 0.75rem 1rem;
+  text-align: right;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* First two columns (Symbol, Company) are left-aligned */
+.table th:nth-child(1),
+.table th:nth-child(2) {
+  text-align: left;
+}
+
+.table :global(td) {
+  padding: 0.625rem 1rem;
+  text-align: right;
+  border-bottom: 1px solid color-mix(in srgb, var(--text-secondary) 20%, transparent);
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+/* First two columns (Symbol, Company) are left-aligned */
+.table :global(td:nth-child(1)),
+.table :global(td:nth-child(2)) {
+  text-align: left;
+}
+
+/* Symbol cell — slightly bolder for scannability */
+.table :global(td:nth-child(1)) {
+  font-weight: 600;
+}
+
+.emptyState {
+  text-align: center !important;
+  padding: 2rem 1rem !important;
+  color: var(--text-secondary);
+  font-style: italic;
+}
